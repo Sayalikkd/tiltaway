@@ -23,23 +23,24 @@
 <div id="hurt" style="opacity:0"></div>
 
 <div id="hud" hidden>
-  <div id="money"><small>In the bag</small><b id="bag">$0</b><em id="mult"></em><p>Banked <span id="banked">$0</span></p></div>
+  <div id="money"><small>Loot in the car</small><b id="bag">$0</b><em id="mult"></em><p>Safe <span id="banked">$0</span></p></div>
+  <div id="goal"><b id="goal-big"></b><span id="goal-small"></span></div>
   <div id="right"><div id="stars" role="img"><i></i><i></i><i></i><i></i><i></i></div><button id="pause" type="button" aria-label="Pause">II</button><ul id="feed"></ul></div>
   <div class="marker" id="m-vault"><kbd hidden></kbd><i></i><span></span></div>
   <div class="marker drop" id="m-drop" hidden><i></i><span></span></div>
   <div id="toast" role="status"><b id="toast-big"></b><span id="toast-small"></span></div>
   <p id="tip" hidden></p>
-  <div id="stick"></div><div id="nub" hidden></div>
+  <div id="stick" role="img" aria-label="Joystick: drag to steer, pull down to brake"><div id="base"><i id="nub"></i></div></div>
   <canvas id="map" width="148" height="148" aria-hidden="true"></canvas>
   <div id="tilts">
     <div class="keys">
-      <button type="button" data-tilt="l" aria-label="Tilt left"><span class="k">Q</span><span class="a">&#9668;</span></button>
-      <button type="button" data-tilt="f" aria-label="Tilt ahead"><span class="k">F</span><span class="a">&#9650;</span></button>
-      <button type="button" data-tilt="r" aria-label="Tilt right"><span class="k">E</span><span class="a">&#9658;</span></button>
+      <button type="button" data-tilt="l" aria-label="Tilt left"><span class="a">&#9668;</span><span class="k">Q</span></button>
+      <button type="button" data-tilt="f" aria-label="Tilt ahead"><span class="a">&#9650;</span><span class="k">F</span></button>
+      <button type="button" data-tilt="r" aria-label="Tilt right"><span class="a">&#9658;</span><span class="k">E</span></button>
     </div>
-    <div class="bar"><i id="coil"></i></div><small>Tilt coil</small>
+    <div class="bar"><i id="coil"></i></div><small>Tilt power</small>
   </div>
-  <button id="drift" type="button">Drift</button>
+  <button id="drift" type="button">Drift<span class="k">Space</span></button>
   <div id="car"><p><b id="speed">0</b> km/h</p><div class="bar"><i id="hull"></i></div><small>Hull</small></div>
 </div>
 
@@ -51,17 +52,17 @@
   <div class="cols">
     <section class="how">
       <h2>How to get away</h2>
-      <dl class="desk">
-        <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Tip gravity left or right. Walls become road, and cops fall off the old one.</dd></div>
-        <div><dt><kbd>F</kbd></dt><dd>Tip gravity ahead. Fall down the avenue, then press again to land at full speed.</dd></div>
-        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Drive, and steer while falling. <kbd>Space</kbd> drifts and recharges your coil.</dd></div>
+      <ol>
+        <li><b>Grab a vault.</b> Follow the <mark>green arrows</mark>. When a tilt button lights up, press it and drive up the wall.</li>
+        <li><b>Cash in.</b> Follow the <mark class="pink">pink arrows</mark> to the hideout and drive into the pink light. Only then is the loot yours.</li>
+        <li><b>Or get greedy.</b> Each extra vault makes all your loot pay more. Get caught first and you lose it.</li>
+      </ol>
+      <h2>Controls</h2>
+      <dl>
+        <div><dt>Joystick</dt><dd>Drag to steer, with a finger or the mouse. The car drives itself forward. Pull down to brake.</dd></div>
+        <div><dt><kbd>&#9668;</kbd><kbd>&#9650;</kbd><kbd>&#9658;</kbd></dt><dd>Tilt gravity left, ahead or right. Cops fall off the road. Press again to come back down.</dd></div>
+        <div class="desk"><dt>Keyboard</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> drive, <kbd>Q</kbd> <kbd>F</kbd> <kbd>E</kbd> tilt, <kbd>Space</kbd> drift. You can mix: mouse to steer, keys to tilt.</dd></div>
       </dl>
-      <dl class="phone">
-        <div><dt><kbd>&#9668;</kbd><kbd>&#9658;</kbd></dt><dd>Tip gravity sideways. Walls become road, and cops fall off the old one.</dd></div>
-        <div><dt><kbd>&#9650;</kbd></dt><dd>Tip gravity ahead. Fall down the avenue, then tap again to land at full speed.</dd></div>
-        <div><dt><kbd>Drag</kbd></dt><dd>Steer on the left side of the screen. The car drives itself forward; pull down to brake.</dd></div>
-      </dl>
-      <p>Each vault you carry raises what the whole bag pays, and your heat. Reach the drop to bank it.</p>
     </section>
     <section class="garage"><h2>Garage <span class="stash"></span></h2><ul></ul></section>
   </div>

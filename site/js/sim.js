@@ -75,6 +75,8 @@ export class Game {
   }
 
   get stars() { return Math.min(5, Math.floor(this.heat)); }
+  // New players carry one vault to the hideout before the next one opens.
+  get locked() { return !!this.guided && this.bags > 0; }
   get mult() { return 1 + 0.5 * Math.max(0, this.bags - 1); }
   get topSpeed() { return 46 + this.up.engine * 3.5; }
 
@@ -533,7 +535,7 @@ export class Game {
     this.vault = { p: V(best.x + best.n[0] * 1.6, y, best.z + best.n[2] * 1.6), n: V(...best.n), b: best.b, first: !!first, value: Math.round((1000 + y * 25) / 50) * 50 };
   }
   pickDrop() {
-    const p = this.player.p, a = Math.random() * 6.28, d = 130 + Math.random() * 50;
+    const p = this.player.p, a = Math.random() * 6.28, d = this.stats.banks ? 110 + Math.random() * 50 : 75;
     this.drop = { p: V(street(p.x + Math.cos(a) * d), 0, street(p.z + Math.sin(a) * d)) };
   }
   near(o) {
@@ -542,7 +544,7 @@ export class Game {
     return o.distanceTo(p);
   }
   goals() {
-    if (this.near(this.vault.p) < 7) {
+    if (this.near(this.vault.p) < 7 && !this.locked) {
       const v = Math.round(this.vault.value * (1 + 0.25 * this.stars));
       this.bag += v; this.bags++; this.stats.vaults++;
       this.heat = Math.min(5.5, this.heat + (this.heat < 1 ? 1.05 : 0.7));
@@ -551,7 +553,7 @@ export class Game {
       this.pickVault();
       if (!this.drop) this.pickDrop();
     }
-    if (this.drop && this.near(this.drop.p) < 9) {
+    if (this.drop && this.near(this.drop.p) < 12) {
       const total = Math.round(this.bag * this.mult);
       this.banked += total;
       this.stats.bestBag = Math.max(this.stats.bestBag, total);
@@ -564,9 +566,37 @@ export class Game {
     }
   }
 
+  // Where to go now, and the way there along the streets: [{x, z}, ...]
+  get target() { return this.drop && (this.locked || this.bags > 0) ? 'hideout' : 'vault'; }
+  route() {
+    const p = this.player.p, f = this.player.f, home = this.target === 'hideout';
+    const g = home ? this.drop.p : t1.copy(this.vault.p).addScaledVector(this.vault.n, 9.4);
+    const ends = (x, z) => {                          // the crossings either side of a spot on a street
+      const sx = street(x), sz = street(z), lo = Math.floor, hi = Math.ceil;
+      if (Math.abs(x - sx) <= Math.abs(z - sz)) return [[sx, lo(z / PITCH) * PITCH], [sx, hi(z / PITCH) * PITCH]];
+      return [[lo(x / PITCH) * PITCH, sz], [hi(x / PITCH) * PITCH, sz]];
+    };
+    const a = ends(p.x, p.z), b = ends(g.x, g.z), goal = { x: g.x, z: g.z };
+    for (const i of [0, 1]) if (a[0][i] === a[1][i] && a[0][i] === b[0][i] && b[0][i] === b[1][i] && Math.abs((i ? p.x - g.x : p.z - g.z)) < PITCH) return [i ? { x: p.x, z: a[0][1] } : { x: a[0][0], z: p.z }, goal];
+    let best = 1e9, way = null;
+    for (const s of a) for (const e of b) {
+      const back = (s[0] - p.x) * f.x + (s[1] - p.z) * f.z < -4 ? 30 : 0;
+      const d = Math.hypot(s[0] - p.x, s[1] - p.z) + Math.abs(s[0] - e[0]) + Math.abs(s[1] - e[1]) + Math.hypot(e[0] - g.x, e[1] - g.z) + back;
+      if (d < best) { best = d; way = [s, e]; }
+    }
+    const [s, e] = way, alongX = Math.abs(a[0][0] - a[1][0]) > 1;
+    const start = alongX ? { x: p.x, z: s[1] } : { x: s[0], z: p.z };
+    const out = [start, { x: s[0], z: s[1] }, alongX ? { x: e[0], z: s[1] } : { x: s[0], z: e[1] }, { x: e[0], z: e[1] }, goal];
+    for (let i = 1; i < out.length - 1; i++) {        // never go past a point and straight back
+      const [u, v, w] = [out[i - 1], out[i], out[i + 1]], ax = v.x - u.x, az = v.z - u.z, bx = w.x - v.x, bz = w.z - v.z;
+      if (Math.abs(ax * bz - az * bx) < 1 && ax * bx + az * bz <= 0) { out.splice(i, 1); i = 0; }
+    }
+    return out;
+  }
+
   // Which tilt key turns the vault's wall into the floor, seen from here?
   hint() {
-    if (this.tilted || !this.vault) return '';
+    if (this.tilted || !this.vault || this.locked) return '';
     const p = this.player, d = t1.copy(this.vault.p).sub(p.p), out = d.dot(this.vault.n);
     if (out > -1 || out < -34) return '';            // not in front of that wall
     const side = Math.abs(this.vault.n.x) ? d.z : d.x;

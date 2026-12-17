@@ -5,7 +5,7 @@ import { boxes, trees, L, PITCH, raycast, wrap } from './city.js';
 
 const C = (h) => new T.Color(h);
 export const FACE = { px: '#ff6f59', nx: '#14a697', pz: '#ffbd33', nz: '#4a5be0' };
-const FOG = '#ffdcc4', LIME = '#d4ff3a', INK = '#1d1a33';
+const FOG = '#ffdcc4', LIME = '#d4ff3a', PINK = '#ff35c8', INK = '#1d1a33';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
@@ -213,9 +213,29 @@ export class View {
     this.vault.add(this.safe);
     const beam = new T.Mesh(new T.CylinderGeometry(.5, .5, 60, 6).rotateX(Math.PI / 2).translate(0, 0, 30), lime(.28)); this.vault.add(beam);
     s.add(this.vault);
+    // the hideout: a pink column you can see over the rooftops, with a sign at street level
+    const pink = (o = 1) => new T.MeshBasicMaterial({ color: PINK, transparent: o < 1, opacity: o, side: T.DoubleSide, depthWrite: o === 1, fog: false });
     this.drop = new T.Group();
-    this.drop.add(new T.Mesh(new T.CylinderGeometry(8, 8, 46, 28, 1, true).translate(0, 23, 0), lime(.2)));
-    this.drop.add(new T.Mesh(new T.RingGeometry(7, 8, 36).rotateX(-Math.PI / 2).translate(0, .12, 0), lime()));
+    this.drop.add(new T.Mesh(new T.CylinderGeometry(9, 9, 170, 28, 1, true).translate(0, 85, 0), pink(.24)));
+    this.drop.add(new T.Mesh(new T.CylinderGeometry(3, 3, 170, 16, 1, true).translate(0, 85, 0), pink(.3)));
+    this.drop.add(new T.Mesh(new T.RingGeometry(9, 11, 40).rotateX(-Math.PI / 2).translate(0, .12, 0), pink()));
+    this.pulse = new T.Mesh(new T.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2).translate(0, .14, 0), pink(.8)); this.drop.add(this.pulse);
+    const sc = document.createElement('canvas'); sc.width = 512; sc.height = 256;
+    const tex = new T.CanvasTexture(sc); tex.colorSpace = T.SRGBColorSpace;
+    const paint = () => {
+      const c = sc.getContext('2d'); c.clearRect(0, 0, 512, 256); c.fillStyle = PINK; c.beginPath(); c.roundRect(8, 8, 496, 196, 34); c.fill();
+      c.beginPath(); c.moveTo(216, 200); c.lineTo(296, 200); c.lineTo(256, 252); c.fill();
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK; c.font = '84px Bungee, sans-serif'; c.fillText('CASH IN', 256, 84); c.font = '42px Bungee, sans-serif'; c.fillText('HIDEOUT', 256, 158); tex.needsUpdate = true;
+    };
+    paint(); if (document.fonts) document.fonts.load('84px Bungee').then(paint).catch(() => {});
+    this.sign = new T.Sprite(new T.SpriteMaterial({ map: tex, fog: false, depthTest: false })); this.sign.scale.set(15, 7.5, 1); this.sign.position.y = 13; this.sign.renderOrder = 5; this.drop.add(this.sign);
+    // arrows painted on the road, and one over the car
+    const chev = new T.Shape([[0, 2], [2.3, -.4], [2.3, -2], [0, .4], [-2.3, -2], [-2.3, -.4]].map(([x, y]) => new T.Vector2(x, y)));
+    this.trail = inst(new T.ShapeGeometry(chev).rotateX(-Math.PI / 2).rotateY(Math.PI), new T.MeshBasicMaterial({ color: LIME, side: T.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -6 }), 30);
+    const ar = new T.Shape([[0, 1.5], [1.15, .1], [.45, .1], [.45, -1.2], [-.45, -1.2], [-.45, .1], [-1.15, .1]].map(([x, y]) => new T.Vector2(x, y)));
+    this.arrow = new T.Mesh(new T.ExtrudeGeometry(ar, { depth: .3, bevelEnabled: false }).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: LIME, fog: false }));
+    const edge = new T.Mesh(this.arrow.geometry, new T.MeshBasicMaterial({ color: INK, side: T.BackSide, fog: false })); edge.scale.set(1.22, 1.6, 1.22); edge.position.y = .08; this.arrow.add(edge); this.arrow.scale.setScalar(.74); s.add(this.arrow);
+    this.loot = new T.Mesh(merge([[box(1.1, .7, .9), '#3a7d44'], [box(1.14, .16, .94), LIME]]), new T.MeshLambertMaterial({ vertexColors: true })); this.loot.position.set(0, .85, -1.1); this.hero.add(this.loot);
     s.add(this.drop);
 
     // debris obeys the tilt too
@@ -347,14 +367,46 @@ export class View {
     if (p.sliding && Math.random() < .8) this.burst(tmp.copy(p.p).addScaledVector(p.f, -1.8).addScaledVector(p.u, -1), 1, 2.5, ['#fff6ea', '#e6d8dc'], .8, .6, true);
 
     // ---- goals
-    this.vault.visible = !!g.vault && !g.over; this.drop.visible = !!g.drop && !g.over;
+    this.vault.visible = !!g.vault && !g.over && !g.locked; this.drop.visible = !!g.drop && !g.over;
     if (g.vault) {
       this.vault.position.copy(g.vault.p);
       this.vault.quaternion.setFromUnitVectors(V(0, 0, 1), g.vault.n);
       this.vault.scale.setScalar(1 + Math.sin(this.t * 5) * .06);
       this.safe.rotation.set(this.t * 1.1, this.t * 1.6, 0);
     }
-    if (g.drop) this.drop.position.copy(g.drop.p);
+    this.loot.visible = g.bags > 0; this.loot.scale.setScalar(Math.min(1.7, .9 + g.bags * .15));
+    if (g.drop) {
+      this.drop.position.copy(g.drop.p);
+      const k = (this.t * .8) % 1; this.pulse.scale.setScalar(24 - k * 14);
+      const far = cam.position.distanceTo(g.drop.p), z = Math.max(1, Math.min(2.6, far / 55)); this.sign.scale.set(15 * z, 7.5 * z, 1); this.sign.position.y = 9 + 4 * z + Math.sin(this.t * 3);
+    }
+    // ---- the way there
+    const guide = g.vault && !g.over && !g.attract; let tn = 0;
+    this.arrow.visible = !!guide && !this.ring.visible;
+    if (guide) {
+      const home = g.target === 'hideout', col = home ? PINK : LIME; this.trail.material.color.set(col); this.arrow.material.color.set(col);
+      const way = g.route(), goal = home ? g.drop.p : g.vault.p; let next = goal;
+      if (!g.tilted) {
+        let carry = 10 - (this.t * 9) % 10, gone = 0;
+        for (let i = 1; i < way.length; i++) {
+          const a = way[i - 1], b = way[i], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+          if (len < .5) continue;
+          q.setFromAxisAngle(V(0, 1, 0), Math.atan2(dx, dz));
+          for (; carry < len && tn < 30; carry += 10) if (gone + carry > 6) this.trail.setMatrixAt(tn++, m.compose(tmp.set(a.x + dx * carry / len, .1, a.z + dz * carry / len), q, V(1, 1, 1)));
+          carry -= len; gone += len;
+        }
+        next = way.find((w, i) => i && Math.hypot(w.x - p.p.x, w.z - p.p.z) > 14) || goal;
+      }
+      tmp.set(next.x - p.p.x, g.tilted ? goal.y - p.p.y : 0, next.z - p.p.z);
+      if (g.tilted) tmp.addScaledVector(g.U, -tmp.dot(g.U));
+      if (tmp.lengthSq() > 1) {                       // lean it towards the camera, so it reads from any angle
+        const nrm = V().copy(cam.position).sub(p.p).normalize().multiplyScalar(.9).addScaledVector(g.U, .45).normalize(), dir = tmp.clone().normalize();
+        dir.addScaledVector(nrm, -dir.dot(nrm));
+        if (dir.lengthSq() > .002) { dir.normalize(); m.makeBasis(V().crossVectors(nrm, dir), nrm, dir); this.arrow.quaternion.slerp(q.setFromRotationMatrix(m), ease(12, dt)); }
+      }
+      this.arrow.position.copy(p.p).addScaledVector(g.U, 3.3 + Math.sin(this.t * 5) * .12);
+    }
+    this.trail.count = tn; this.trail.instanceMatrix.needsUpdate = true;
 
     // ---- debris
     for (let i = 0; i < BITS; i++) {

@@ -9,7 +9,7 @@ const touch = matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(locati
 document.body.classList.toggle('touch', touch);
 
 // ---------- saved progress ----------
-let save = { stash: 0, best: 0, runs: 0, up: { engine: 0, hull: 0, coil: 0 }, mute: false, learnt: false };
+let save = { stash: 0, best: 0, runs: 0, up: { engine: 0, hull: 0, coil: 0 }, mute: false, learnt: false, cashed: false };
 try { const s = JSON.parse(localStorage.getItem('tiltaway')); if (s && s.up) save = { ...save, ...s, up: { ...save.up, ...s.up } }; } catch { /* private mode */ }
 const store = () => { try { localStorage.setItem('tiltaway', JSON.stringify(save)); } catch { /* private mode */ } };
 
@@ -39,21 +39,32 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (mode === 'play') setPause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setPause(true); });
 
-let stick = null;
-const zone = $('stick');
+// The joystick works with a finger or the mouse. Once it is used the car drives
+// itself forward, so a mouse can let go of it to press a tilt button.
+let stick = null, auto = touch, lastKeys = !touch;
+const zone = $('stick'), baseEl = $('base'), nub = $('nub');
 const moveStick = (e) => {
   if (!stick || e.pointerId !== stick.id) return;
-  stick.dx = Math.max(-1, Math.min(1, (e.clientX - stick.x) / 52)); stick.dy = Math.max(-1, Math.min(1, (e.clientY - stick.y) / 60));
-  $('nub').style.transform = `translate(${stick.x + stick.dx * 44}px, ${stick.y + stick.dy * 44}px)`;
+  let x = (e.clientX - stick.x) / 50, y = (e.clientY - stick.y) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  stick.dx = Math.abs(x) < 0.12 ? 0 : x; stick.dy = y;
+  nub.style.transform = `translate(${x * 40}px, ${y * 40}px)`;
 };
-zone.addEventListener('pointerdown', (e) => { if (stick) return; zone.setPointerCapture(e.pointerId); stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; $('nub').hidden = false; moveStick(e); });
+const dropStick = (e) => { if (stick && (!e || e.pointerId === stick.id)) { stick = null; nub.style.transform = ''; baseEl.style.transform = ''; } };
+zone.addEventListener('pointerdown', (e) => {
+  if (stick || mode !== 'play') return; e.preventDefault(); zone.setPointerCapture(e.pointerId); auto = true; lastKeys = e.pointerType === 'mouse';
+  baseEl.style.transform = ''; const r = baseEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  stick = { id: e.pointerId, x: cx, y: cy, dx: 0, dy: 0 };
+  if (e.pointerType !== 'mouse') { stick.x = e.clientX; stick.y = e.clientY; baseEl.style.transform = `translate(${e.clientX - cx}px, ${e.clientY - cy}px)`; }   // the stick comes to your thumb
+  moveStick(e);
+});
 zone.addEventListener('pointermove', moveStick);
-for (const t of ['pointerup', 'pointercancel']) zone.addEventListener(t, (e) => { if (stick && e.pointerId === stick.id) { stick = null; $('nub').hidden = true; } });
+for (const t of ['pointerup', 'pointercancel']) zone.addEventListener(t, dropStick);
 let touchDrift = false;
 const db = $('drift');
 db.addEventListener('pointerdown', (e) => { e.preventDefault(); db.setPointerCapture(e.pointerId); touchDrift = true; });
 for (const t of ['pointerup', 'pointercancel']) db.addEventListener(t, () => { touchDrift = false; });
 for (const b of document.querySelectorAll('[data-tilt]')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (mode === 'play') tilt(b.dataset.tilt); });
+$('m-vault').querySelector('kbd').addEventListener('pointerdown', (e) => { e.preventDefault(); const h = game.hint(); if (mode === 'play' && h && h !== 'turn') tilt(h); });
 addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
 
 let padWas = [];
@@ -61,7 +72,8 @@ function readInput(dt) {
   let s = (isKey('KeyD', 'ArrowRight') ? 1 : 0) - (isKey('KeyA', 'ArrowLeft') ? 1 : 0);
   let g = (isKey('KeyW', 'ArrowUp') ? 1 : 0) - (isKey('KeyS', 'ArrowDown') ? 1 : 0);
   let d = isKey('Space', 'ShiftLeft', 'ShiftRight') || touchDrift;
-  if (touch) { g = 1; if (stick) { s = stick.dx; if (game.tilted && !game.player.ground) g = -stick.dy; else if (stick.dy > 0.8) g = -1; } }
+  if (g || s) { auto = touch; lastKeys = true; }
+  if (auto && !g) { g = 1; if (stick) { s = stick.dx; if (game.tilted && !game.player.ground) g = -stick.dy; else if (stick.dy > 0.75 && Math.abs(stick.dx) < 0.65) g = -1; } }
   const pad = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean);
   if (pad) {
     const b = pad.buttons.map((x) => x.pressed);
@@ -109,9 +121,9 @@ game.on((type, d) => {
       if (d.label === 'Near miss') snd.play('near'); else snd.play('style', d.chain);
       feed(d.chain > 1 ? `${d.label} x${d.chain}` : d.label, money(d.cash)); break;
     case 'vault': snd.play('vault'); view.burst(d.p, 60, 24, ['#d4ff3a', '#fff6ea'], 0.4, 1.2); view.kick = 10;
-      toast(money(d.value), game.bags === 1 ? 'Take it to the drop, or grab another first' : `Bag pays x${game.mult}`); buzz(40); break;
-    case 'bank': snd.play('bank'); view.burst(d.p, 80, 26, ['#d4ff3a', '#fff6ea', '#ffbd33'], 0.8, 1.5, false, game.U);
-      toast(`${money(d.total)} banked`, 'Hull patched, coil charged, heat down'); buzz(80); break;
+      toast(`${money(d.value)} loot`, game.guided ? 'Now follow the pink arrows to the hideout' : game.bags === 1 ? 'Cash in at the hideout, or grab another first' : `All your loot now pays x${game.mult}`); if (game.guided) { slow = 0.25; slowT = 1.6; } buzz(40); break;
+    case 'bank': snd.play('bank'); view.burst(d.p, 80, 26, ['#ff35c8', '#fff6ea', '#d4ff3a'], 0.8, 1.5, false, game.U);
+      toast(`${money(d.total)} safe`, 'Car repaired, power full, fewer cops'); if (!save.cashed) { save.cashed = true; store(); } game.guided = false; buzz(80); break;
     case 'over': finish(d.why); break;
   }
 });
@@ -131,11 +143,11 @@ function attract() {
 function menu() { mode = 'menu'; attract(); drawGarage(); show('menu'); $('best').textContent = save.best ? `Best getaway ${money(save.best)}` : ''; }
 function play() {
   snd.start(); snd.mute(save.mute);
-  game.reset(save.up); view.snapCamera(game); $('feed').textContent = ''; toastT = 0; $('toast').classList.remove('pop');
+  game.reset(save.up); game.guided = !save.cashed; dropStick(); touchDrift = false; view.snapCamera(game); $('feed').textContent = ''; toastT = 0; $('toast').classList.remove('pop');
   slow = 1; slowT = 0; freeze = 0; teach = save.learnt ? 0 : 1; input.steer = 0; acc = 0;
   mode = 'play'; show(''); if (document.activeElement) document.activeElement.blur();
 }
-function setPause(v) { mode = v ? 'pause' : 'play'; show(v ? 'paused' : ''); snd.pause(v); if (v) { keys.clear(); $('resume').focus(); } }
+function setPause(v) { mode = v ? 'pause' : 'play'; show(v ? 'paused' : ''); snd.pause(v); if (v) { keys.clear(); dropStick(); touchDrift = false; $('resume').focus(); } }
 function finish(why) {
   snd.play(why === 'wrecked' ? 'boom' : 'over', 1); if (why === 'wrecked') view.burst(game.player.p, 70, 26, ['#ffbd33', '#ff6f59', '#fff6ea', '#d4ff3a'], 1, 1.4);
   view.shake = 1.4; slow = 0.25; slowT = 1;
@@ -145,7 +157,7 @@ function finish(why) {
     mode = 'over'; spare = performance.now() + 500;
     $('over-title').textContent = why === 'wrecked' ? 'Wrecked' : 'Busted';
     $('over-cash').textContent = money(game.banked);
-    $('over-note').textContent = best ? 'Your best getaway yet' : game.lost > 0 ? `${money(game.lost)} was still in the bag` : save.best ? `Best is ${money(save.best)}` : '';
+    $('over-note').textContent = best ? 'Your best getaway yet' : game.lost > 0 ? `${money(game.lost)} of loot never reached the hideout` : save.best ? `Best is ${money(save.best)}` : '';
     const s = game.stats;
     $('s-vaults').textContent = s.vaults; $('s-cops').textContent = s.dropped; $('s-fall').textContent = Math.round(s.fall) + ' m'; $('s-time').textContent = Math.floor(game.runT / 60) + ':' + String(Math.floor(game.runT % 60)).padStart(2, '0');
     drawGarage(); show('over'); $('again').focus({ preventScroll: true });
@@ -185,9 +197,11 @@ $('share').onclick = async () => {
 // ---------- HUD ----------
 const map = $('map').getContext('2d');
 let shownBag = 0;
-const mark = (el, pos, label, extra = '') => {
-  const s = view.project(pos); el.hidden = false;
-  el.style.transform = `translate(${Math.max(58, Math.min(innerWidth - 58, s.x * innerWidth)).toFixed(1)}px, ${(s.y * innerHeight).toFixed(1)}px)`;
+const mark = (el, pos, label, extra = '', quiet = false) => {
+  const s = view.project(pos), W = innerWidth, H = innerHeight, tall = W < 760 && H > W; el.hidden = quiet && !s.out; if (el.hidden) return;
+  // keep labels clear of the panels, the map and the controls
+  const x = Math.max(tall ? 62 : $('map').offsetWidth + 90, Math.min(W - 62, s.x * W)), y = Math.max(tall ? 330 : extra ? 190 : 134, Math.min(H - (tall ? 270 : Math.min(250, H * .5)), s.y * H));
+  el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   el.classList.toggle('out', s.out); el.style.setProperty('--a', s.a + 'rad');
   el.querySelector('span').textContent = label; const k = el.querySelector('kbd'); if (k) { k.hidden = !extra; k.textContent = extra; }
 };
@@ -206,19 +220,27 @@ function hud(dt) {
   $('tilts').classList.toggle('active', g.tilted);
   const d = g.down; $('tilts').style.setProperty('--down', d.x > 0 ? FACE.nx : d.x < 0 ? FACE.px : d.z > 0 ? FACE.nz : d.z < 0 ? FACE.pz : '#fff6ea');
 
-  const key = { l: touch ? '◄' : 'Q', r: touch ? '►' : 'E', f: touch ? '▲' : 'F' }[hint] || '';
-  if (g.vault) mark($('m-vault'), g.vault.p, `${Math.round(p.p.distanceTo(g.vault.p))} m`, low ? '' : key);
-  if (g.drop) mark($('m-drop'), { x: g.drop.p.x, y: 3, z: g.drop.p.z }, `Drop ${Math.round(p.p.distanceTo(g.drop.p))} m`); else $('m-drop').hidden = true;
+  const name = { l: lastKeys ? 'Q' : '◄', r: lastKeys ? 'E' : '►', f: lastKeys ? 'F' : '▲' }[hint] || '';
+  const home = g.target === 'hideout';
+  if (g.vault && !g.locked) mark($('m-vault'), g.vault.p, `Vault ${Math.round(p.p.distanceTo(g.vault.p))} m`, low ? '' : name); else $('m-vault').hidden = true;
+  const far = g.drop ? Math.round(p.p.distanceTo(g.drop.p)) : 0;
+  if (g.drop) mark($('m-drop'), { x: g.drop.p.x, y: 3, z: g.drop.p.z }, `Hideout ${far} m`, '', far < 90); else $('m-drop').hidden = true;
+
+  // the current job, always on screen
+  $('goal').classList.toggle('home', home);
+  $('goal-big').textContent = home ? 'Cash in at the hideout' : 'Grab the vault';
+  $('goal-small').textContent = home ? (far < 45 && p.p.y < 8 ? 'Drive into the pink light' : g.locked ? 'Follow the pink arrows' : `Pink arrows, or another vault for x${1 + 0.5 * g.bags}`) : 'Follow the green arrows';
 
   // one line of advice at a time
   let tip = '';
   if (g.bust > 0.3) tip = 'Move! They are cuffing you';
-  else if (!save.learnt && g.stats.vaults === 0) {
-    if (g.tilted) tip = p.ground ? 'The wall is the road now. Drive to the vault' : 'Falling. Steer to choose where you land';
-    else if (key) tip = `${touch ? 'Tap' : 'Press'} ${key} to make that wall the ground`;
-    else tip = touch ? 'Drag on the left to steer. Find the vault on the wall' : 'WASD to drive. The vault is up on a wall';
-  } else if (hint === 'turn' && !low) tip = 'Turn around to tilt onto that wall';
-  else if (!save.learnt && g.stats.vaults === 1 && !g.tilted && g.stars > 0 && !g.stats.dropped) tip = touch ? 'Cops behind? Tap any tilt and they fall' : 'Cops behind? Tilt with Q, E or F and they fall';
+  else if (hint === 'turn' && !low && !home) tip = 'Turn around to tilt onto that wall';
+  else if (!save.cashed) {
+    if (home) tip = g.tilted ? 'Press any tilt to come back down to the road' : far > 60 && g.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceTo(p.p) < 40) ? 'Cops close? Tilt, and they fall off the road' : '';
+    else if (g.tilted) tip = p.ground ? 'The wall is the road now. Drive to the vault' : 'Falling. Steer to choose where you land';
+    else if (name) tip = `Press the glowing ${name} to make that wall the ground`;
+    else if (g.runT < 6) tip = lastKeys ? 'Drag the joystick, or use WASD' : 'Drag the joystick to steer';
+  }
   $('tip').textContent = tip; $('tip').hidden = !tip; $('tip').classList.toggle('warn', g.bust > 0.3);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('pop');
 
@@ -230,9 +252,13 @@ function hud(dt) {
   map.strokeStyle = '#6d6790'; map.lineWidth = 16; map.beginPath();
   for (let i = -3; i <= 3; i++) { const x = street(p.p.x) + i * PITCH - p.p.x, y = street(p.p.z) + i * PITCH - p.p.z; map.moveTo(x, -200); map.lineTo(x, 200); map.moveTo(-200, y); map.lineTo(200, y); }
   map.stroke();
+  if (g.vault && !g.over) {                         // the route, same colour as the arrows on the road
+    map.strokeStyle = home ? '#ff35c8' : '#d4ff3a'; map.lineWidth = 11; map.lineJoin = 'round'; map.beginPath();
+    g.route().forEach((w, i) => (i ? map.lineTo(w.x - p.p.x, w.z - p.p.z) : map.moveTo(w.x - p.p.x, w.z - p.p.z))); map.stroke();
+  }
   const dot = (q, col, rad) => { let x = wrap(q.x - p.p.x), y = wrap(q.z - p.p.z); const l = Math.hypot(x, y), m = 142; if (l > m) { x *= m / l; y *= m / l; } map.fillStyle = col; map.beginPath(); map.arc(x, y, rad, 0, 7); map.fill(); };
   for (const k of g.cars) if (k.type !== 'traffic' && k.state !== 'wreck') dot(k.p, Math.floor(view.t * 6) % 2 ? '#ff2348' : '#5b96ff', 9);
-  if (g.vault) dot(g.vault.p, '#d4ff3a', 12); if (g.drop) { dot(g.drop.p, '#d4ff3a', 15); dot(g.drop.p, '#1d1a33', 8); }
+  if (g.vault && !g.locked) dot(g.vault.p, '#d4ff3a', 14); if (g.drop) { dot(g.drop.p, '#fff6ea', 22); dot(g.drop.p, '#ff35c8', 16); }
   map.restore(); map.fillStyle = '#fff6ea'; map.beginPath(); map.moveTo(r, r - 8); map.lineTo(r + 6, r + 6); map.lineTo(r - 6, r + 6); map.fill();
 }
 

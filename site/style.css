@@ -1,6 +1,6 @@
 @font-face { font-family: Bungee; src: url(fonts/bungee.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: Barlow; src: url(fonts/barlow-600.woff2) format('woff2'); font-weight: 600; font-display: swap; }
-:root { --ink: #1d1a33; --paper: #fff6ea; --lime: #d4ff3a; --coral: #ff6f59; --teal: #14a697; --gold: #ffbd33; --blue: #4a5be0; --pad: max(16px, env(safe-area-inset-left)); --bot: max(16px, env(safe-area-inset-bottom)); --top: max(14px, env(safe-area-inset-top)); }
+:root { --ink: #1d1a33; --paper: #fff6ea; --lime: #d4ff3a; --pink: #ff35c8; --coral: #ff6f59; --teal: #14a697; --gold: #ffbd33; --blue: #4a5be0; --pad: max(16px, env(safe-area-inset-left)); --bot: max(16px, env(safe-area-inset-bottom)); --top: max(14px, env(safe-area-inset-top)); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: #ffdcc4; color: var(--paper); font: 600 17px/1.4 Barlow, 'Arial Narrow', sans-serif; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
@@ -32,9 +32,10 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; 
 @keyframes slip { from { transform: translateX(40px); opacity: 0; } }
 .marker { position: absolute; left: 0; top: 0; width: 0; height: 0; display: grid; grid-template-columns: 0; justify-items: center; align-content: end; }
 .marker span { background: var(--lime); color: var(--ink); padding: 1px 9px; border-radius: 6px; white-space: nowrap; margin-bottom: 24px; }
-.marker.drop span { background: var(--ink); color: var(--lime); }
+.marker.drop span { background: var(--pink); }
 .marker i { position: absolute; left: -11px; top: -18px; border: 11px solid transparent; border-top: 14px solid var(--lime); border-bottom: 0; }
-.marker.drop i { border-top-color: var(--ink); }
+.marker.drop i { border-top-color: var(--pink); } .marker.drop.out i { border-top-color: transparent; border-left-color: var(--pink); }
+.marker kbd { pointer-events: auto; cursor: pointer; touch-action: none; }
 .marker.out span { margin-bottom: -14px; }
 .marker.out i { left: -8px; top: -9px; border: 9px solid transparent; border-left: 15px solid var(--lime); border-right: 0; transform: rotate(var(--a)) translateX(44px); }
 .marker kbd { min-width: 54px; height: 54px; font-size: 27px; background: var(--lime); box-shadow: 0 5px 0 #8aa81f; margin-bottom: 10px; animation: beat .4s ease-in-out infinite alternate; }
@@ -62,19 +63,33 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; 
 .keys button.on { background: var(--down); color: var(--ink); }
 #car { position: absolute; right: var(--pad); bottom: var(--bot); width: 170px; background: var(--ink); border-radius: 12px; padding: 8px 14px 5px; }
 #car b { font: 400 34px/1 Bungee, sans-serif; font-variant-numeric: tabular-nums; }
-#drift, #stick, #nub { display: none; }
 
-.touch #stick { display: block; position: absolute; left: 0; top: 90px; bottom: 0; width: 48%; pointer-events: auto; touch-action: none; }
-.touch #nub { display: block; position: fixed; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 246, 234, .55); border: 4px solid var(--ink); }
-.touch #tilts { left: auto; right: var(--pad); transform: none; width: 246px; }
-.touch #tilts .k { display: none; } .touch #tilts .a { display: inline; }
-.touch .keys button { height: 66px; font-size: 26px; touch-action: none; }
-.touch #drift { display: block; position: absolute; right: var(--pad); bottom: calc(var(--bot) + 148px); width: 112px; height: 60px; border-radius: 12px; background: var(--ink); font: 400 17px/1 Bungee, sans-serif; touch-action: none; }
-.touch #drift:active { background: var(--lime); color: var(--ink); }
-.touch #car { right: auto; left: var(--pad); width: 138px; padding: 6px 12px 3px; }
-.touch #car b { font-size: 24px; }
-.touch #map { width: 96px; height: 96px; bottom: auto; top: calc(var(--top) + 122px); }
-.touch #tip { top: calc(var(--top) + 60px); font-size: 18px; }
+/* joystick left, tilt and drift right: the same on every screen */
+#stick { position: absolute; left: 0; bottom: 0; width: 230px; height: 230px; pointer-events: auto; touch-action: none; cursor: grab; }
+#stick:active { cursor: grabbing; }
+#base { position: absolute; left: calc(var(--pad) + 12px); bottom: calc(var(--bot) + 8px); width: 138px; height: 138px; border-radius: 50%; background: rgba(29, 26, 51, .72); border: 5px solid var(--ink); display: grid; place-items: center; }
+#nub { width: 66px; height: 66px; border-radius: 50%; background: var(--lime); box-shadow: 0 6px 0 #8aa81f; }
+#tilts { left: auto; right: var(--pad); transform: none; width: 262px; }
+.keys button { height: 72px; touch-action: none; display: grid; align-content: center; justify-items: center; gap: 4px; font-size: 25px; }
+.keys .a { display: block; } .k { font-size: 14px; opacity: .75; }
+.touch .k { display: none; }
+#drift { position: absolute; right: var(--pad); bottom: calc(var(--bot) + 154px); min-width: 124px; height: 58px; padding: 0 16px; border-radius: 12px; background: var(--ink); font: 400 17px/1 Bungee, sans-serif; touch-action: none; display: flex; align-items: center; justify-content: center; gap: 9px; }
+#drift:active { background: var(--lime); color: var(--ink); }
+#car { right: auto; left: 50%; transform: translateX(-50%); }
+#map { bottom: auto; top: calc(var(--top) + 124px); width: 148px; height: 148px; }
+#goal { position: absolute; left: 50%; top: var(--top); transform: translateX(-50%); text-align: center; background: var(--lime); color: var(--ink); border-radius: 10px; padding: 8px 20px 9px; width: max-content; line-height: 1.2; }
+#goal b { display: block; font: 400 22px/1.15 Bungee, sans-serif; }
+#goal.home { background: var(--pink); }
+#tip { top: calc(var(--top) + 74px); }
+.touch #stick { width: 46%; height: 52%; }
+@media (max-width: 760px) and (orientation: portrait) {
+  #goal { top: calc(var(--top) + 104px); left: var(--pad); right: var(--pad); width: auto; transform: none; padding: 6px 12px 7px; } #goal b { font-size: 18px; }
+  #map { width: 96px; height: 96px; top: calc(var(--top) + 170px); }
+  #tip { top: calc(var(--top) + 174px); left: auto; right: var(--pad); transform: none; max-width: calc(100vw - 144px); font-size: 17px; }
+  #car { left: auto; right: var(--pad); transform: none; bottom: auto; top: calc(var(--top) + 52px); width: 162px; padding: 4px 10px; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; } #car small { display: none; } #car p { font-size: 0; } #car b { font-size: 20px; }
+  #feed { margin-top: 250px; }
+  #tilts { width: 214px; padding: 8px 9px 4px; } .keys { gap: 5px; } #base { width: 124px; height: 124px; left: var(--pad); } #nub { width: 60px; height: 60px; }
+}
 
 /* ---- screens ---- */
 .screen { position: fixed; inset: 0; overflow-y: auto; padding: clamp(20px, 5vh, 54px) max(5vw, var(--pad)) 28px; background: linear-gradient(90deg, rgba(29, 26, 51, .93) 0 46%, rgba(29, 26, 51, .6)); }
@@ -92,10 +107,10 @@ h1 span:nth-child(n+5) { transform-origin: 50% 60%; } h1 span:nth-child(5) { ani
 #best { margin-top: 14px; color: var(--gold); min-height: 1.4em; }
 .cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; margin-top: 14px; }
 .screen h2 { font: 400 20px/1.2 Bungee, sans-serif; margin-bottom: 12px; }
-.how dl { display: grid; gap: 12px; } .how dl div { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: start; }
+.how dl { display: grid; gap: 12px; } .how dl div { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: start; }
 .how dt { display: flex; gap: 5px; } .how dt kbd { min-width: 31px; padding: 0 5px; } .how dd kbd { height: 23px; font-size: 12px; }
-.how > p { margin-top: 14px; color: #d9d2e8; } .phone { display: none !important; } .touch .phone { display: grid !important; } .touch .desk { display: none; }
-.touch .how dl div { grid-template-columns: 80px 1fr; }
+.how > p { margin-top: 14px; color: #d9d2e8; } .touch .desk { display: none !important; }
+.how ol { list-style-position: inside; display: grid; gap: 8px; margin-bottom: 20px; } mark { background: var(--lime); color: var(--ink); border-radius: 4px; padding: 0 5px; } mark.pink { background: var(--pink); }
 .garage { background: var(--ink); border-radius: 12px; padding: 16px 18px; align-self: start; }
 .garage h2 { display: flex; justify-content: space-between; } .stash { color: var(--lime); }
 .garage ul { list-style: none; display: grid; gap: 11px; }
@@ -114,12 +129,11 @@ h1 span:nth-child(n+5) { transform-origin: 50% 60%; } h1 span:nth-child(5) { ani
 @media (max-width: 760px) {
   .cols { grid-template-columns: 1fr; gap: 22px; } .screen { background: rgba(29, 26, 51, .84); }
   #money { min-width: 0; padding: 6px 12px 8px; } #money b { font-size: 23px; } #stars { padding: 0 9px; gap: 3px; } #stars i { width: 16px; height: 16px; }
-  #toast { top: 27%; }
-  #tip { top: calc(var(--top) + 100px); } .touch #tip { top: calc(var(--top) + 106px); left: auto; right: var(--pad); transform: none; max-width: 62vw; }
+  #toast { top: 36%; }
 }
-@media (max-width: 480px) { .touch #car { width: 102px; padding: 6px 10px 3px; } .touch #car p { font-size: 0; } }
 @media (max-height: 480px) {
-  .touch #map { display: none; } .touch .keys button { height: 54px; } .touch #drift { bottom: calc(var(--bot) + 122px); height: 50px; } .touch #tip { top: var(--top); max-width: 44vw; }
+  #map { width: 84px; height: 84px; top: calc(var(--top) + 112px); } .keys button { height: 54px; } #drift { bottom: calc(var(--bot) + 130px); height: 48px; }
+  #base { width: 112px; height: 112px; } #nub { width: 54px; height: 54px; } #goal b { font-size: 17px; } #goal { padding: 5px 14px; } #tip { top: calc(var(--top) + 58px); font-size: 16px; max-width: 50vw; } #car { width: 140px; padding: 5px 10px 3px; } #car b { font-size: 22px; } #toast { top: 30%; }
   h1 { font-size: clamp(40px, 15vh, 80px); }
 }
 @media (prefers-reduced-motion: reduce) { h1 span, .marker kbd, .keys button.hot, #stars i.on { animation: none !important; } }
