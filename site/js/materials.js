@@ -190,7 +190,7 @@ export function groundMaterial() {
       paint=max(paint,inRoad*band(13.1,13.5,M,s)*step(0.,vert?p.x*p.y:-p.x*p.y));
       bool yel=abs(off)<.5&&M>13.5;
       c=mix(c,yel?vec3(.62,.4,.06):vec3(.6,.59,.55),paint*wear*fade*.85); gR=mix(gR,.6,paint);
-      float pud=smoothstep(.585,.64,fbm(lp*.16+31.)+.06*mid)*inRoad; c*=1.-.55*pud; gR=mix(gR,.13,pud*.97);
+      float pud=smoothstep(.585,.64,fbm(lp*.16+31.)+.06*mid)*inRoad; c*=1.-.55*pud; gR=mix(gR,.27,pud*.97);
       gN=normalize(gN+vec3(mid-.5,0.,fine-.5)*.12*(1.-pud)*near);
       // kerb and pavement
       vec2 sl=abs(fract(lp/1.5)-.5); vec3 pv=vec3(.34,.325,.3)*(.7+.5*big)*(.88+.24*h21(floor(lp/1.5)))*(1.-.45*smoothstep(.485-s*.3,.492,max(sl.x,sl.y))*exp(-dist*.025));

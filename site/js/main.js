@@ -1,6 +1,7 @@
 import { Game, UPGRADES } from './sim.js';
 import { View, QUALITY } from './view.js';
 import { wrap, street, PITCH } from './city.js';
+import { stickDrive } from './stick.js';
 import * as snd from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,8 +41,8 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (mode === 'play') setPause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setPause(true); });
 
-// The joystick works with a finger or the mouse. Once it is used the car drives
-// itself forward, so a mouse can let go of it to press a tilt button.
+// The joystick works with a finger or the mouse. Up is speed,
+// sideways slows and turns, letting go eases off (see stick.js).
 let stick = null, auto = touch, lastKeys = !touch;
 const zone = $('stick'), baseEl = $('base'), nub = $('nub');
 const moveStick = (e) => {
@@ -77,9 +78,16 @@ function readInput(dt) {
   let g = (isKey('KeyW', 'ArrowUp') ? 1 : 0) - (isKey('KeyS', 'ArrowDown') ? 1 : 0);
   let d = isKey('ShiftLeft', 'ShiftRight') || touchDrift;
   if (g || s) { auto = touch; lastKeys = true; }
-  if (auto && !g) { g = 1; if (stick) { s = stick.dx; if (game.tilted && !game.player.ground) g = -stick.dy; else if (stick.dy > 0.75 && Math.abs(stick.dx) < 0.65) g = -1; } }
   if (touchBrake) g = -1;
   s = Math.sign(s) * Math.abs(s) ** 1.35;             // small nudges steer gently
+  let rate = s ? 13 : 18; input.cap = undefined;
+  if (auto && !g && !touchBrake) {
+    const up = game.tilted || game.home;               // on a wall the clock is ticking, so the car keeps going
+    if (stick) {
+      const w = stickDrive(stick.dx, stick.dy, game.topSpeed); s = w.steer; g = w.gas; input.cap = w.cap; rate = w.rate;
+      if (up) { g = game.player.ground ? (g < 0 ? -1 : 1) : -stick.dy; input.cap = Math.max(22, w.cap || 22); }
+    } else g = up ? 1 : 0;
+  }
   const pad = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean);
   if (pad) {
     const b = pad.buttons.map((x) => x.pressed);
@@ -91,7 +99,7 @@ function readInput(dt) {
     else if (hit(0) || hit(9)) { if (mode === 'pause') setPause(false); else if (performance.now() > spare) play(); }
     padWas = b;
   }
-  input.steer += (s - input.steer) * (1 - Math.exp(-(s ? 11 : 16) * dt));
+  input.steer += (s - input.steer) * (1 - Math.exp(-rate * dt));
   input.gas = g; input.drift = d;
 }
 function tilt(k) { if (game.tilt(k)) teach = 0; }
@@ -245,10 +253,11 @@ $('tilts').style.setProperty('--down', '#d4ff3a');
   let tip = '';
   if (g.bust > 0.3) tip = 'Move! They are cuffing you';
   else if (!save.cashed) {
-    if (home) tip = g.tilted ? 'Got it! Taking you back to the road' : far > 60 && g.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceTo(p.p) < 40) ? `Cops close? Press ${lastKeys ? 'Space' : 'TILT'} and they fall off the road` : '';
+    if (!g.tilted && !g.home && !stick && auto && p.v.length() < 4) tip = 'Push the joystick up to drive';
+    else if (home) tip = g.tilted ? 'Got it! Taking you back to the road' : far > 60 && g.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceTo(p.p) < 40) ? `Cops close? Press ${lastKeys ? 'Space' : 'TILT'} and they fall off the road` : '';
     else if (g.tilted) tip = p.ground ? 'The wall is the road now. Drive to the vault' : 'Falling. Steer to choose where you land';
     else if (name) tip = `Press ${lastKeys ? 'SPACE' : 'the glowing TILT button'} to drive up that wall`;
-    else if (g.runT < 6) tip = lastKeys ? 'Drag the joystick, or use WASD' : 'Drag the joystick to steer';
+    else if (g.runT < 6) tip = lastKeys ? 'Push the joystick up to drive, or use WASD' : 'Push the joystick up to drive, sideways to turn';
   }
   $('tip').textContent = tip; $('tip').hidden = !tip; $('tip').classList.toggle('warn', g.bust > 0.3);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('pop');

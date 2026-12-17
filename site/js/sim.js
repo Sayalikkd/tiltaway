@@ -145,7 +145,7 @@ export class Game {
     if (this.tilted) { if (this.locked || this.vault.n.dot(this.U) < 0.9) return inp; to.copy(this.vault.p).sub(p.p); }
     else {
       const s = snap(p.f, t3), z = Math.abs(s.z) > 0.5, off = z ? p.p.x - street(p.p.x) : p.p.z - street(p.p.z);
-      if (s.dot(p.f) < 0.8 || Math.abs(off) > 10) return inp;
+      if (s.dot(p.f) < 0.72 || Math.abs(off) > 10) return inp;
       to.copy(s).multiplyScalar(22); const pull = Math.abs(off) > 6 ? -(off - Math.sign(off) * 5) : 0; if (z) to.x += pull; else to.z += pull; gain = 1.6;
     }
     to.addScaledVector(p.u, -to.dot(p.u)); const r = t1.crossVectors(p.f, p.u);
@@ -274,15 +274,18 @@ export class Game {
     let s = c.v.dot(c.f), lat = c.v.dot(r);
     if (c.ground) {
       const k = clamp(Math.abs(s) / 9, 0, 1) * (s < -0.5 ? -1 : 1);
-      const yaw = -inp.steer * k * (inp.drift ? 3.1 : isPlayer ? 2.6 : 2.35) / (1 + Math.max(0, s) / (isPlayer ? 62 : 110));
+      const yaw = -inp.steer * k * (inp.drift ? 3.1 : isPlayer ? 3.5 : 2.35) / (1 + Math.max(0, s) / (isPlayer ? 48 : 110));
       c.f.applyAxisAngle(U, yaw * dt); this.square(c);
       r.crossVectors(c.f, U);
       s = c.v.dot(c.f); lat = c.v.dot(r);
-      if (inp.gas > 0) s += inp.gas * 36 * Math.max(0, 1 - s / top) * dt + (s < 14 ? 14 * dt : 0);
+      const held = isPlayer && inp.cap !== undefined && s > inp.cap;
+      if (held) s = Math.max(inp.cap, s - 75 * dt);                       // the stick asks for less speed: give it at once
+      else if (isPlayer && !inp.drift && s > 20) s -= Math.abs(inp.steer) * (s - 20) * 0.9 * dt;   // hard steering scrubs speed
+      if (inp.gas > 0 && !held) s += inp.gas * 36 * Math.max(0, 1 - s / top) * dt + (s < 14 ? 14 * dt : 0);
       if (inp.gas < 0) s = Math.max(-14, s - (s > 0 ? 58 : 22) * dt);
       if (!inp.gas) s *= Math.exp(-0.5 * dt);
       if (s > top) s -= (s - top) * 0.7 * dt;        // speed from a dive bleeds off slowly
-      lat *= Math.exp(-(inp.drift ? 1.7 : 8.5) * dt);
+      lat *= Math.exp(-(inp.drift ? 1.7 : isPlayer ? 14 : 8.5) * dt);
       if (isPlayer) {
         const sliding = inp.drift && Math.abs(lat) > 6;
         if (sliding) { c.driftT = (c.driftT || 0) + dt; if (!this.tilted) this.energy = Math.min(100, this.energy + 12 * dt); }

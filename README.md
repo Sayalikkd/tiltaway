@@ -17,7 +17,7 @@ Play: https://tiltaway.netlify.app
 - From three stars, the police send black interceptors whose tyres grip any wall.
 - Banked money buys engine, hull and coil upgrades that carry over between runs.
 
-Every screen has a joystick (finger or mouse) and Tilt, Brake and Drift buttons. The car drives forward once you use them, keeps itself straight on a street and aims for the vault on a wall; your steering always wins. Keys: WASD or arrows drive, Space tilts, Shift drifts, Esc pauses, M mutes. On a gamepad A tilts and B drifts.
+Every screen has a joystick (finger or mouse) and Tilt, Brake and Drift buttons. Push the stick up to go, sideways to slow down and turn, let go to ease off, pull back to brake. The car straightens up on a street and aims for the vault on a wall; your steering always wins. Keys: WASD or arrows drive, Space tilts, Shift drifts, Esc pauses, M mutes. On a gamepad A tilts and B drifts.
 
 ## Graphics
 
@@ -40,6 +40,7 @@ Netlify publishes the `site` folder (see `netlify.toml`).
 - `site/js/models.js`: cars, trees, street lamps and the safe
 - `site/js/post.js`: bloom, motion blur and film toning
 - `site/js/audio.js`: engine, sirens, effects and music, all synthesised
+- `site/js/stick.js`: how the joystick maps to speed and steering
 - `site/js/main.js`: input, HUD and menus
 - `site/sw.js`: offline support. Raise the version in `CACHE` if you need to clear players' saved files
 - `tools/playtest.mjs`: a simple driver that plays the game without graphics and reports how runs go
@@ -48,6 +49,7 @@ After changing the rules, check that the game is still playable and fair:
 
     node tools/playtest.mjs 16 240
     node tools/return-test.mjs
+    node tools/turn-test.mjs
 
 ## Credits
 
