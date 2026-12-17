@@ -139,3 +139,4 @@ h1 span:nth-child(n+5) { transform-origin: 50% 60%; } h1 span:nth-child(5) { ani
 @media (prefers-reduced-motion: reduce) { h1 span, .marker kbd, .keys button.hot, #stars i.on { animation: none !important; } }
 #money, #stars, #pause, #tilts, #car, #drift { background: rgba(16, 18, 24, .8); }
 .screen > .row .quiet { margin-top: 20px; min-height: 46px; }
+.marker kbd:not([hidden]) ~ i { display: none; }
