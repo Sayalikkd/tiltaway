@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tiltaway: a getaway game where you choose which way is down</title>
+<meta name="description" content="Rob vaults bolted to skyscrapers, then tip the whole city sideways and let the police fall off it. Free, in your browser.">
+<meta name="theme-color" content="#1d1a33">
+<meta property="og:title" content="Tiltaway">
+<meta property="og:description" content="A getaway game where you choose which way is down.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://tiltaway.netlify.app/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/bungee.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="menu">
+<canvas id="view" aria-label="The game"></canvas>
+<div id="hurt" style="opacity:0"></div>
+
+<div id="hud" hidden>
+  <div id="money"><small>In the bag</small><b id="bag">$0</b><em id="mult"></em><p>Banked <span id="banked">$0</span></p></div>
+  <div id="right"><div id="stars" role="img"><i></i><i></i><i></i><i></i><i></i></div><button id="pause" type="button" aria-label="Pause">II</button><ul id="feed"></ul></div>
+  <div class="marker" id="m-vault"><kbd hidden></kbd><i></i><span></span></div>
+  <div class="marker drop" id="m-drop" hidden><i></i><span></span></div>
+  <div id="toast" role="status"><b id="toast-big"></b><span id="toast-small"></span></div>
+  <p id="tip" hidden></p>
+  <div id="stick"></div><div id="nub" hidden></div>
+  <canvas id="map" width="148" height="148" aria-hidden="true"></canvas>
+  <div id="tilts">
+    <div class="keys">
+      <button type="button" data-tilt="l" aria-label="Tilt left"><span class="k">Q</span><span class="a">&#9668;</span></button>
+      <button type="button" data-tilt="f" aria-label="Tilt ahead"><span class="k">F</span><span class="a">&#9650;</span></button>
+      <button type="button" data-tilt="r" aria-label="Tilt right"><span class="k">E</span><span class="a">&#9658;</span></button>
+    </div>
+    <div class="bar"><i id="coil"></i></div><small>Tilt coil</small>
+  </div>
+  <button id="drift" type="button">Drift</button>
+  <div id="car"><p><b id="speed">0</b> km/h</p><div class="bar"><i id="hull"></i></div><small>Hull</small></div>
+</div>
+
+<main id="menu" class="screen">
+  <h1 aria-label="Tiltaway"><span>T</span><span>I</span><span>L</span><span>T</span><span>A</span><span>W</span><span>A</span><span>Y</span></h1>
+  <p class="lead">The vaults are bolted to skyscrapers. The police are right behind you. You choose which way is down.</p>
+  <button class="go" type="button">Start the getaway</button>
+  <p id="best"></p>
+  <div class="cols">
+    <section class="how">
+      <h2>How to get away</h2>
+      <dl class="desk">
+        <div><dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Tip gravity left or right. Walls become road, and cops fall off the old one.</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Tip gravity ahead. Fall down the avenue, then press again to land at full speed.</dd></div>
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Drive, and steer while falling. <kbd>Space</kbd> drifts and recharges your coil.</dd></div>
+      </dl>
+      <dl class="phone">
+        <div><dt><kbd>&#9668;</kbd><kbd>&#9658;</kbd></dt><dd>Tip gravity sideways. Walls become road, and cops fall off the old one.</dd></div>
+        <div><dt><kbd>&#9650;</kbd></dt><dd>Tip gravity ahead. Fall down the avenue, then tap again to land at full speed.</dd></div>
+        <div><dt><kbd>Drag</kbd></dt><dd>Steer on the left side of the screen. The car drives itself forward; pull down to brake.</dd></div>
+      </dl>
+      <p>Each vault you carry raises what the whole bag pays, and your heat. Reach the drop to bank it.</p>
+    </section>
+    <section class="garage"><h2>Garage <span class="stash"></span></h2><ul></ul></section>
+  </div>
+  <button class="mute quiet" type="button">Sound on</button>
+</main>
+
+<section id="paused" class="screen small" hidden>
+  <h2 class="big">Paused</h2>
+  <button id="resume" class="cta" type="button">Keep driving</button>
+  <button class="mute quiet" type="button">Sound on</button>
+  <button id="quit" class="quiet" type="button">Give up this run</button>
+</section>
+
+<section id="over" class="screen" hidden>
+  <h2 class="big" id="over-title">Busted</h2>
+  <p class="cash"><small>You got away with</small><b id="over-cash">$0</b></p>
+  <p id="over-note"></p>
+  <dl class="stats"><div><dt>Vaults</dt><dd id="s-vaults"></dd></div><div><dt>Cops dropped</dt><dd id="s-cops"></dd></div><div><dt>Longest fall</dt><dd id="s-fall"></dd></div><div><dt>Time</dt><dd id="s-time"></dd></div></dl>
+  <div class="row"><button class="go" id="again" type="button">Go again</button><button id="share" class="quiet" type="button">Share</button><button id="home" class="quiet" type="button">Menu</button></div>
+  <section class="garage"><h2>Garage <span class="stash"></span></h2><ul></ul></section>
+</section>
+<noscript>Tiltaway needs JavaScript turned on.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
