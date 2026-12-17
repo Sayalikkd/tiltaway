@@ -19,7 +19,9 @@ Play: https://tiltaway.netlify.app
 
 Every screen has a joystick (finger or mouse) and on-screen tilt and drift buttons. The car drives itself forward once you use the joystick; pull it down to brake. Keyboard works alongside: WASD or arrows drive, Space drifts, Esc pauses, M mutes. On a gamepad, bumpers tilt, Y tilts ahead and A drifts.
 
-Buildings are coloured by the direction they face, so the colour under your wheels always tells you which way is down.
+## Graphics
+
+Lighting is physically based: sun shadows, sky reflections, rooms modelled behind every window, wet asphalt, bloom and film toning. Every surface is computed in shaders, so there are no textures to download. The Graphics button picks high, medium or low. On auto, the game starts at high on computers and medium on phones, and steps down if it runs slowly.
 
 ## Run it
 
@@ -33,7 +35,10 @@ Netlify publishes the `site` folder (see `netlify.toml`).
 
 - `site/js/city.js`: the seeded city, collision and raycasts
 - `site/js/sim.js`: rules and physics, with no drawing in it. Most numbers worth tuning are here
-- `site/js/view.js`: Three.js graphics and camera
+- `site/js/view.js`: the scene, camera and effects, using Three.js
+- `site/js/materials.js`: sky, haze, building, road and car surfaces
+- `site/js/models.js`: cars, trees, street lamps and the safe
+- `site/js/post.js`: bloom, motion blur and film toning
 - `site/js/audio.js`: engine, sirens, effects and music, all synthesised
 - `site/js/main.js`: input, HUD and menus
 - `site/sw.js`: offline support. Raise the version in `CACHE` if you need to clear players' saved files

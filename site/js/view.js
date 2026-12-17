@@ -1,220 +1,93 @@
-// Everything you see. Facades are coloured by the direction they face, so
-// whichever colour fills the bottom of the screen tells you which way is down.
+// Everything you see: the scene, the camera and what moves in it.
 import * as T from '../vendor/three.module.min.js';
-import { boxes, trees, L, PITCH, raycast, wrap } from './city.js';
+import { boxes, trees, L, PITCH, N, raycast, wrap } from './city.js';
+import { SUN, skyMaterial, environment, cityMaterial, groundMaterial, carMaterial } from './materials.js';
+import { carGeo, wheelGeo, decals, tree, lamp, safe } from './models.js';
+import { Post } from './post.js';
 
 const C = (h) => new T.Color(h);
-export const FACE = { px: '#ff6f59', nx: '#14a697', pz: '#ffbd33', nz: '#4a5be0' };
-const FOG = '#ffdcc4', LIME = '#d4ff3a', PINK = '#ff35c8', INK = '#1d1a33';
+const hot = (h, k) => C(h).multiplyScalar(k);         // brighter than white, so it glows
+const LIME = '#d4ff3a', PINK = '#ff35c8', INK = '#14161d';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
-// ---------- small geometry kit: coloured parts merged into one mesh ----------
-function merge(parts) {
-  const pos = [], nor = [], col = [];
-  for (const [g0, color, x = 0, y = 0, z = 0] of parts) {
-    const g = g0.index ? g0.toNonIndexed() : g0; g.translate(x, y, z);
-    const c = C(color), a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) {
-      pos.push(a.getX(i), a.getY(i), a.getZ(i));
-      nor.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
-      col.push(c.r, c.g, c.b);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  return g;
-}
 const box = (w, h, d) => new T.BoxGeometry(w, h, d);
-function profile(pts, width, bevel = 0.12) {           // side view (z forward, y up) pulled across the car
-  const s = new T.Shape(pts.map(([z, y]) => new T.Vector2(z, y)));
-  const g = new T.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 });
-  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);
-  return g;
-}
-const wheel = (r = 0.46, w = 0.42) => { const g = new T.CylinderGeometry(r, r, w, 12); g.rotateZ(Math.PI / 2); return g; };
-function carGeo(kind) {
-  const b = -1.2, parts = [];                          // ground sits at -1.2
-  const hero = kind === 'player', mag = kind === 'mag', cop = kind === 'cop';
-  const paint = '#ffffff';
-  if (hero) {
-    parts.push([profile([[-2.25, b + .35], [-2.3, b + .95], [-1.2, b + 1.08], [1.0, b + .86], [2.35, b + .52], [2.35, b + .32]], 2.1), '#fff8ec']);
-    parts.push([profile([[-1.7, b + 1.0], [-.95, b + 1.5], [.15, b + 1.48], [1.2, b + .84]], 1.6), INK]);
-    parts.push([box(.5, .03, 2.1), INK, 0, b + .99, 1.3], [box(.5, .05, 1.2), LIME, 0, b + 1.6, -.4]);
-    parts.push([box(2.2, .08, .5), INK, 0, b + 1.42, -2.15], [box(.1, .4, .3), INK, .8, b + 1.2, -2.1], [box(.1, .4, .3), INK, -.8, b + 1.2, -2.1]);
-    parts.push([box(1.9, .14, .06), '#ff3d5a', 0, b + .82, -2.44]);
-    parts.push([box(.5, .12, .06), '#ffffff', .7, b + .58, 2.48], [box(.5, .12, .06), '#ffffff', -.7, b + .58, 2.48]);
-  } else {
-    const h = mag ? .25 : 0;
-    parts.push([profile([[-2.2, b + .35], [-2.25, b + 1.0 + h], [2.05, b + .95 + h], [2.25, b + .7], [2.25, b + .35]], mag ? 2.2 : 2), mag ? '#2a2740' : paint]);
-    parts.push([profile([[-1.6, b + .95 + h], [-1.2, b + 1.55 + h], [.35, b + 1.55 + h], [1.05, b + .95 + h]], 1.7), mag ? '#12101f' : '#2c3350']);
-    if (cop) parts.push([box(2.12, .34, 1.5), '#2b4bd6', 0, b + .72, 0]);
-    if (mag) parts.push([box(2.35, .2, 3.4), '#ff3d5a', 0, b + .72, 0], [box(1.9, .5, .3), '#55506e', 0, b + .6, 2.45]);
-    if (cop || mag) parts.push([box(1.3, .1, .4), '#111', 0, b + 1.6 + h, -.4]);
-    parts.push([box(.5, .16, .06), '#fff6d0', .65, b + .75, 2.38], [box(.5, .16, .06), '#fff6d0', -.65, b + .75, 2.38]);
-    parts.push([box(.5, .16, .06), '#e0314d', .65, b + .82, -2.38], [box(.5, .16, .06), '#e0314d', -.65, b + .82, -2.38]);
-  }
-  for (const x of [-.95, .95]) for (const z of [-1.4, 1.4]) {
-    parts.push([wheel(), '#17152a', x, b + .46, z], [wheel(.24, .46), hero ? LIME : mag ? '#ff3d5a' : '#b9b4c8', x, b + .46, z]);
-  }
-  return merge(parts);
-}
-
-// ---------- shaders ----------
-const cityMat = () => new T.ShaderMaterial({
-  uniforms: {
-    px: { value: C(FACE.px) }, nx: { value: C(FACE.nx) }, pz: { value: C(FACE.pz) }, nz: { value: C(FACE.nz) },
-    roof: { value: C('#fff1dc') }, fog: { value: C(FOG) }, up: { value: V(0, 1, 0) }, tilt: { value: 0 }, time: { value: 0 },
-  },
-  vertexShader: `
-    attribute float seed; varying vec3 vP, vN, vH, vL, vW; varying float vS;
-    void main(){
-      vec3 sc = vec3(instanceMatrix[0][0], instanceMatrix[1][1], instanceMatrix[2][2]);
-      vL = position * sc; vH = sc * .5; vN = normal; vS = seed;
-      vec4 p = instanceMatrix * vec4(position,1.); vP = p.xyz;
-      vec4 w = modelMatrix * p; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
-    }`,
-  fragmentShader: `
-    uniform vec3 px,nx,pz,nz,roof,fog,up; uniform float tilt,time;
-    varying vec3 vP,vN,vH,vL,vW; varying float vS;
-    float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-    void main(){
-      vec3 n = vN, c; vec2 uv; float edge, top=1e3;
-      if(abs(n.y)>.5){ c = roof*(n.y>0.?1.:.6); uv = vP.xz; edge=min(vH.x-abs(vL.x),vH.z-abs(vL.z)); }
-      else if(abs(n.x)>.5){ c = n.x>0.?px:nx; uv = vP.zy; edge=vH.z-abs(vL.z); top=vH.y-vL.y; }
-      else { c = n.z>0.?pz:nz; uv = vP.xy; edge=vH.x-abs(vL.x); top=vH.y-vL.y; }
-      if(abs(n.y)<.5){
-        c *= .9 + .2*vS;
-        vec2 cs = vec2(3.1 + floor(vS*3.)*.6, 3.7), g = uv/cs, f = fract(g), id = floor(g);
-        float a = fwidth(g.x)+fwidth(g.y), s = .02 + a*.7;
-        vec2 w = smoothstep(vec2(.17,.24)-s, vec2(.17,.24)+s, f) * (1.-smoothstep(vec2(.83,.8)-s, vec2(.83,.8)+s, f));
-        float win = mix(w.x*w.y, .36, smoothstep(.45,1.1,a));
-        float lit = step(.86, hash(id+floor(vS*91.)));
-        vec3 glass = mix(c*.5+vec3(.01,.01,.05), vec3(1.,.93,.74), lit*(1.-smoothstep(.3,.9,a)));
-        c = mix(c, glass, win*.85*step(1.1,top)*step(.8,edge));
-        if(top<1.1) c = mix(roof,c,.15);
-        float gy = vW.y; c *= mix(.62,1.,smoothstep(0.,9.,gy));
-      } else {
-        c = mix(c*.8, c, smoothstep(.5,.75,edge));
-        vec2 f=abs(fract(uv/6.)-.5); c *= 1.-.05*smoothstep(.47,.49,max(f.x,f.y));
-      }
-      float floorK = step(.9,dot(n,up));
-      float along = dot(vW, abs(up.x)>.5?vec3(0.,1.,0.):vec3(0.,1.,0.));
-      vec3 lift = c*1.22+.04;
-      lift += .16*smoothstep(.94,1.,fract(along/22.-time*.9));
-      c = mix(c, mix(c*.7, lift, floorK), tilt);
-      float d = length(vW-cameraPosition);
-      c = mix(c, fog, smoothstep(60.,232.,d));
-      gl_FragColor = vec4(c,1.);
-      #include <colorspace_fragment>
-    }`,
-});
-const groundMat = () => new T.ShaderMaterial({
-  uniforms: { fog: { value: C(FOG) }, road: { value: C('#3d3956') }, walk: { value: C('#d9cad0') }, lot: { value: C('#efdccb') }, line: { value: C('#fff1dc') }, tilt: { value: 0 }, sh: { value: V(0, 1, 0) } },
-  vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-  fragmentShader: `
-    uniform vec3 fog,road,walk,lot,line; uniform float tilt; varying vec3 vW;
-    float band(float a,float b,float x,float s){ return smoothstep(a-s,a+s,x)*(1.-smoothstep(b-s,b+s,x)); }
-    void main(){
-      vec2 p = mod(vW.xz+30.,60.)-30., q = abs(p);
-      float s = .03 + fwidth(vW.x)*.5 + fwidth(vW.z)*.5;
-      float m = min(q.x,q.y), M = max(q.x,q.y);
-      vec3 c = mix(road, walk, smoothstep(9.-s,9.+s,m));
-      c = mix(c, lot, smoothstep(11.-s,11.+s,m));
-      float curb = band(8.8,9.15,m,s); c = mix(c, line*.9, curb);
-      float fade = 1.-smoothstep(.5,2.5,s);
-      float inRoad = 1.-step(9.,m), out1 = step(13.5,M);
-      float alongC = q.x<q.y ? vW.z : vW.x;
-      c = mix(c, line, inRoad*out1*fade*(1.-smoothstep(.13-s*.3,.13+s,m))*step(.5,fract(alongC/6.)));
-      float zebra = inRoad*band(10.2,12.8,M,s)*step(.5,fract((q.x<q.y?vW.x:vW.z)/1.8));
-      c = mix(c, line, zebra*fade*.9);
-      c *= 1.-.28*tilt;
-      c = mix(c, fog, smoothstep(60.,232.,length(vW-cameraPosition)));
-      gl_FragColor = vec4(c,1.);
-      #include <colorspace_fragment>
-    }`,
-});
-const skyMat = () => new T.ShaderMaterial({
-  side: T.BackSide, depthWrite: false,
-  uniforms: { fog: { value: C(FOG) }, mid: { value: C('#ffc3a8') }, top: { value: C('#6db5ea') } },
-  vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform vec3 fog,mid,top; varying vec3 d;
-    void main(){ vec3 n=normalize(d); float h=n.y;
-      vec3 c=mix(fog,mid,smoothstep(.02,.2,h)); c=mix(c,top,smoothstep(.16,.75,h));
-      float s=dot(n,normalize(vec3(.45,.34,-.82))); c=mix(c,vec3(1.,.95,.8),smoothstep(.985,.988,s));
-      c+=vec3(.3,.14,.02)*pow(max(s,0.),14.);
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }`,
-});
-
-const PAINT = ['#f4efe6', '#ffd166', '#ef6f6c', '#7bb8c9', '#a7c957', '#b9a7d9', '#5b5f7a'].map(C);
-const DARK = C('#2a2632'), WHITE = C('#ffffff');
-const CAP = 80, BITS = 420;
+const PAINT = ['#d9dadb', '#f0a800', '#1b2a44', '#8d9299', '#16181b', '#5f1216', '#b5aa98'].map(C);
+const MODEL = ['traffic', 'traffic', 'suv', 'traffic', 'suv', 'traffic', 'suv'];
+const CHAR = C('#1a1716'), WHITE = C('#ffffff');
+const CAP = 80, BITS = 420, PUFFS = 360;
+export const QUALITY = {
+  high: { ratio: 1.75, shadow: 2048, samples: 4, bloom: true },
+  medium: { ratio: 1.25, shadow: 1024, samples: 2, bloom: true },
+  low: { ratio: 0.85, shadow: 0, samples: 0, bloom: false },
+};
 
 export class View {
-  constructor(canvas) {
-    const r = (this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
-    this.ratio = Math.min(devicePixelRatio || 1, 1.75);
-    r.setPixelRatio(this.ratio);
+  constructor(canvas, quality = 'high') {
+    const r = (this.r = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
+    r.shadowMap.type = T.PCFSoftShadowMap; r.info.autoReset = true;
+    this.post = new Post(r);
     const s = (this.scene = new T.Scene());
-    s.fog = new T.Fog(FOG, 60, 232);
+    s.fog = new T.Fog('#ffffff', 1, 232);               // the colour comes from materials.js
+    s.environment = environment(r); s.environmentIntensity = 1.25;
     this.cam = new T.PerspectiveCamera(70, 1, 0.3, 520);
-    s.add(new T.HemisphereLight('#ffffff', '#b58fa8', 2.1));
-    const sun = new T.DirectionalLight('#fff0d8', 2.2); sun.position.set(0.45, 0.8, -0.5); s.add(sun);
+    this.sun = new T.DirectionalLight('#ffd3a0', 7); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.06;
+    Object.assign(this.sun.shadow.camera, { left: -105, right: 105, top: 105, bottom: -105, near: 1, far: 520 });
+    s.add(this.sun, this.sun.target);
 
-    this.sky = new T.Mesh(new T.SphereGeometry(400, 24, 16), skyMat()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; s.add(this.sky);
-    this.ground = new T.Mesh(new T.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), groundMat()); s.add(this.ground);
+    this.sky = new T.Mesh(new T.SphereGeometry(400, 32, 20), skyMaterial()); this.sky.frustumCulled = false; this.sky.renderOrder = -1; s.add(this.sky);
+    this.ground = new T.Mesh(new T.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), groundMaterial()); this.ground.receiveShadow = true; s.add(this.ground);
 
     // one set of building instances, drawn at the four repeats around the player
-    const geo = box(1, 1, 1);
-    const seeds = new Float32Array(boxes.length);
-    const base = new T.InstancedMesh(geo, (this.cityMat = cityMat()), boxes.length);
-    const m = new T.Matrix4();
+    const geo = box(1, 1, 1), seeds = new Float32Array(boxes.length), m = new T.Matrix4();
+    const still = (g, mat, n, recv = true) => { const x = new T.InstancedMesh(g, mat, n); x.receive = recv; return x; };
+    const base = still(geo, (this.cityMat = cityMaterial()), boxes.length);
     boxes.forEach((b, i) => {
       m.makeScale(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0).setPosition((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-      base.setMatrixAt(i, m); seeds[i] = (i * 0.618) % 1;
+      base.setMatrixAt(i, m); seeds[i] = b.kind === 'bridge' ? 0.1 : b.kind === 'stone' ? 0.9 : (i * 0.618) % 1;
     });
     geo.setAttribute('seed', new T.InstancedBufferAttribute(seeds, 1));
-    const tg = merge([[new T.CylinderGeometry(.2, .3, 2.4, 5), '#6b4a4a', 0, 1.2, 0], [new T.IcosahedronGeometry(2.1, 0), '#3f9d6b', 0, 4, 0], [new T.IcosahedronGeometry(1.4, 0), '#57b87d', .8, 5.2, .4]]);
-    const tb = new T.InstancedMesh(tg, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), trees.length);
-    trees.forEach(([x, z], i) => tb.setMatrixAt(i, m.makeRotationY(i).setPosition(x, 0, z)));
+    const tr = tree(), cm = carMaterial(), trunk = still(tr.trunk, cm, trees.length), leaf = still(tr.leaf, tr.leafMat, trees.length, false);
+    trees.forEach(([x, z], i) => { const k = 0.85 + ((i * 0.37) % 0.4); m.makeRotationY(i * 1.7).scale(V(k, k, k)).setPosition(x, 0, z); trunk.setMatrixAt(i, m); leaf.setMatrixAt(i, m); });
+    const lamps = still(lamp(), cm, N * N * 4); let li = 0;
+    for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) for (const [dx, dz, a] of [[9.6, 22, -Math.PI / 2], [-9.6, 42, Math.PI / 2], [22, -9.6, 0], [42, 9.6, Math.PI]]) lamps.setMatrixAt(li++, m.makeRotationY(a).setPosition(i * PITCH + dx, 0, k * PITCH + dz));
     this.copies = [0, 1, 2, 3].map(() => {
       const g = new T.Group();
-      for (const src of [base, tb]) {
+      for (const src of [base, trunk, leaf, lamps]) {
         const c = new T.InstancedMesh(src.geometry, src.material, src.count);
-        c.instanceMatrix = src.instanceMatrix; c.frustumCulled = false; g.add(c);
+        c.instanceMatrix = src.instanceMatrix; c.frustumCulled = false; c.castShadow = true; c.receiveShadow = src.receive; g.add(c);
       }
       s.add(g); return g;
     });
 
-    const cm = new T.MeshLambertMaterial({ vertexColors: true });
-    const inst = (g, mat, n) => { const x = new T.InstancedMesh(g, mat, n); x.frustumCulled = false; x.count = 0; s.add(x); return x; };
-    this.fleet = { traffic: inst(carGeo('traffic'), cm, CAP), cop: inst(carGeo('cop'), cm, CAP), mag: inst(carGeo('mag'), cm, CAP) };
-    for (const k in this.fleet) for (let i = 0; i < CAP; i++) this.fleet[k].setColorAt(i, WHITE);
-    this.red = inst(box(.55, .28, .4), new T.MeshBasicMaterial({ color: '#ff2348' }), CAP);
-    this.blue = inst(box(.55, .28, .4), new T.MeshBasicMaterial({ color: '#2f7bff' }), CAP);
-    this.hero = new T.Mesh(carGeo('player'), cm); this.hero.frustumCulled = false; s.add(this.hero);
+    const inst = (g, mat, n, cast = false) => { const x = new T.InstancedMesh(g, mat, n); x.frustumCulled = false; x.count = 0; x.castShadow = x.receiveShadow = cast; s.add(x); return x; };
+    this.fleet = {}; for (const k of ['traffic', 'suv', 'cop', 'mag']) { this.fleet[k] = inst(carGeo(k), cm, CAP, true); for (let i = 0; i < CAP; i++) this.fleet[k].setColorAt(i, WHITE); }
+    this.decal = inst(...decals(), CAP);
+    this.red = inst(box(.5, .12, .28), new T.MeshBasicMaterial({ color: hot('#ff1020', 9) }), CAP);
+    this.blue = inst(box(.5, .12, .28), new T.MeshBasicMaterial({ color: hot('#1a4dff', 11) }), CAP);
+    this.strobe = new T.PointLight('#ffffff', 0, 26, 1.6); s.add(this.strobe);
+    this.hero = new T.Group(); const body = new T.Mesh(carGeo('player'), cm); this.hero.add(body); this.wheels = [];
+    const wg = wheelGeo(.37, .3, '#c9ccd2');
+    for (const z of [1.45, -1.42]) for (const x of [-.96, .96]) { const w = new T.Mesh(wg, cm); w.position.set(x, -1.2 + .37, z); w.rotation.order = 'YXZ'; this.hero.add(w); this.wheels.push(w); }
+    this.hero.traverse((o) => { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }); s.add(this.hero);
 
     // blob shadows always land on whatever is "down" right now
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 6, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(20,14,40,.62)'); gr.addColorStop(1, 'rgba(20,14,40,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    gr.addColorStop(0, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     this.shadow = inst(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), CAP);
 
-    const lime = (o = 1) => new T.MeshBasicMaterial({ color: LIME, transparent: o < 1, opacity: o, side: T.DoubleSide, depthWrite: o === 1, fog: false });
+    const lime = (o = 1) => new T.MeshBasicMaterial({ color: hot(LIME, o === 1 ? 2.2 : 1), transparent: o < 1, opacity: o, side: T.DoubleSide, depthWrite: o === 1, fog: false });
     this.ring = new T.Mesh(new T.RingGeometry(1.6, 2.1, 28).rotateX(-Math.PI / 2), lime(.95)); s.add(this.ring);
 
     this.vault = new T.Group();
-    this.vault.add(new T.Mesh(new T.TorusGeometry(5, .45, 6, 28), lime()));
-    this.safe = new T.Mesh(merge([[box(3, 3, 3), INK], [box(3.2, .5, 3.2), LIME], [box(.5, 3.2, 3.2), LIME]]), new T.MeshBasicMaterial({ vertexColors: true, fog: false }));
+    this.vault.add(new T.Mesh(new T.TorusGeometry(5, .16, 8, 48), lime()));
+    this.safe = new T.Mesh(safe(), cm);
     this.vault.add(this.safe);
     const beam = new T.Mesh(new T.CylinderGeometry(.5, .5, 60, 6).rotateX(Math.PI / 2).translate(0, 0, 30), lime(.28)); this.vault.add(beam);
     s.add(this.vault);
     // the hideout: a pink column you can see over the rooftops, with a sign at street level
-    const pink = (o = 1) => new T.MeshBasicMaterial({ color: PINK, transparent: o < 1, opacity: o, side: T.DoubleSide, depthWrite: o === 1, fog: false });
+    const pink = (o = 1) => new T.MeshBasicMaterial({ color: hot(PINK, o === 1 ? 2.4 : 1.1), transparent: o < 1, opacity: o, side: T.DoubleSide, depthWrite: o === 1, fog: false });
     this.drop = new T.Group();
     this.drop.add(new T.Mesh(new T.CylinderGeometry(9, 9, 170, 28, 1, true).translate(0, 85, 0), pink(.24)));
     this.drop.add(new T.Mesh(new T.CylinderGeometry(3, 3, 170, 16, 1, true).translate(0, 85, 0), pink(.3)));
@@ -235,14 +108,29 @@ export class View {
     const ar = new T.Shape([[0, 1.5], [1.15, .1], [.45, .1], [.45, -1.2], [-.45, -1.2], [-.45, .1], [-1.15, .1]].map(([x, y]) => new T.Vector2(x, y)));
     this.arrow = new T.Mesh(new T.ExtrudeGeometry(ar, { depth: .3, bevelEnabled: false }).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: LIME, fog: false }));
     const edge = new T.Mesh(this.arrow.geometry, new T.MeshBasicMaterial({ color: INK, side: T.BackSide, fog: false })); edge.scale.set(1.22, 1.6, 1.22); edge.position.y = .08; this.arrow.add(edge); this.arrow.scale.setScalar(.74); s.add(this.arrow);
-    this.loot = new T.Mesh(merge([[box(1.1, .7, .9), '#3a7d44'], [box(1.14, .16, .94), LIME]]), new T.MeshLambertMaterial({ vertexColors: true })); this.loot.position.set(0, .85, -1.1); this.hero.add(this.loot);
+    this.loot = new T.Group(); this.loot.position.set(0, .1, -1.5);   // two holdalls and some loose cash
+    const cloth = new T.MeshStandardMaterial({ color: '#20242b', roughness: .9 }), strap = new T.MeshStandardMaterial({ color: '#8a7a55', roughness: .8 }), note = new T.MeshStandardMaterial({ color: '#6f9468', roughness: .85 });
+    const part = (g, m, x, y, z) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; this.loot.add(o); };
+    for (const z of [-.26, .24]) { part(new T.CapsuleGeometry(.21, .85, 4, 12).rotateZ(Math.PI / 2), cloth, 0, .12, z); for (const x of [-.26, .26]) part(new T.TorusGeometry(.215, .02, 5, 18).rotateY(Math.PI / 2), strap, x, .12, z); }
+    for (const [x, y, z, r] of [[-.2, .36, 0, .2], [.14, .36, -.04, -.3], [0, .43, .02, .6]]) part(new T.BoxGeometry(.32, .07, .16).rotateY(r), note, x, y, z);
+    this.hero.add(this.loot);
     s.add(this.drop);
 
     // debris obeys the tilt too
-    this.bits = inst(box(1, 1, 1), new T.MeshBasicMaterial(), BITS);
+    this.bits = inst(box(1, .35, .7), new T.MeshStandardMaterial({ roughness: .5, metalness: .3 }), BITS);
     this.bit = Array.from({ length: BITS }, () => ({ p: V(), v: V(), life: 0, max: 1, size: 1, smoke: false }));
     for (let i = 0; i < BITS; i++) this.bits.setColorAt(i, WHITE);
     this.bi = 0;
+    // smoke and fire: soft round puffs
+    const pg = new T.BufferGeometry(); this.pa = { position: new Float32Array(PUFFS * 3), tint: new Float32Array(PUFFS * 4), size: new Float32Array(PUFFS) };
+    for (const [k, n] of [['position', 3], ['tint', 4], ['size', 1]]) pg.setAttribute(k, new T.BufferAttribute(this.pa[k], n).setUsage(T.DynamicDrawUsage));
+    this.puffs = new T.Points(pg, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { h: { value: 700 } },
+      vertexShader: 'attribute vec4 tint; attribute float size; uniform float h; varying vec4 c; varying float r; void main(){ c=tint; r=size*7.3+position.y; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=min(700.,size*h/max(.5,-p.z)); }',
+      fragmentShader: `varying vec4 c; varying float r; float n(vec2 p){ return sin(p.x*5.+r)*sin(p.y*6.-r*1.7)+.5*sin(p.x*11.-r*2.)*sin(p.y*13.+r); }
+        void main(){ vec2 p=gl_PointCoord*2.-1.; float d=length(p)+.13*n(p); float a=smoothstep(1.,.15,d)*c.a; if(a<.004) discard; vec3 k=c.rgb*(.75+.35*(-p.y))*(1.+.14*n(p*1.6)); gl_FragColor=vec4(k*a,a*step(max(c.r,c.g),1.4)+a*.35*step(1.4,max(c.r,c.g))); }`,
+    })); this.puffs.frustumCulled = false; s.add(this.puffs);
+    this.puff = Array.from({ length: PUFFS }, () => ({ p: V(), v: V(), life: 0, max: 1, size: 1, a: C('#fff'), b: C('#fff'), o: 1 })); this.pi = 0;
     this.bits.count = BITS;
 
     const n = 90, lp = new Float32Array(n * 6);
@@ -250,22 +138,47 @@ export class View {
     this.streak.frustumCulled = false; s.add(this.streak);
     this.seeds = Array.from({ length: n }, () => V(Math.random() * 60, Math.random() * 60, Math.random() * 60));
 
+    this.dust = [C('#8d857b'), C('#b5ada2')];
     this.off = V(0, 5, 10); this.cup = V(0, 1, 0); this.look = V(0, 0, -6); this.fallK = 0; this.shake = 0; this.kick = 0; this.tiltK = 0; this.t = 0;
+    this.setQuality(quality);
+  }
+  setQuality(q) {
+    const k = (this.q = QUALITY[this.quality = q]);
+    this.ratio = Math.min(devicePixelRatio || 1, k.ratio);
+    this.r.shadowMap.enabled = k.shadow > 0; this.sun.castShadow = k.shadow > 0;
+    if (k.shadow) { this.sun.shadow.mapSize.set(k.shadow, k.shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+    this.strobe.visible = q !== 'low';
+    this.scene.traverse((o) => { for (const m of [].concat(o.material || [])) { if (m.userData.uniforms) { m.defines = { ...m.defines }; if (q === 'low') m.defines.LITE = 1; else delete m.defines.LITE; } m.needsUpdate = true; } });
     this.resize();
   }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    const z = this.r.getDrawingBufferSize(new T.Vector2()); this.post.size(z.x, z.y, this.q.samples, this.q.bloom); this.puffs.material.uniforms.h.value = z.y * .8;
+  }
+  smoke(p, n, speed, from, to, size, life, o = 0.6, dir = null) {
+    for (let i = 0; i < n; i++) {
+      const b = this.puff[this.pi]; this.pi = (this.pi + 1) % PUFFS;
+      b.p.copy(p).add(V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(size * .6)); b.v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(speed * 1.6); if (dir) b.v.addScaledVector(dir, speed * .5);
+      b.max = b.life = life * (.6 + Math.random() * .7); b.size = size * (.6 + Math.random() * .8); b.a.copy(from); b.b.copy(to); b.o = o;
+    }
+  }
+  explode(p, big = 1) {
+    this.smoke(p, Math.round(9 * big), 9, hot('#ff9a3c', 4.2), hot('#ff2e06', 1.6), 3.2, .5, .9);
+    this.smoke(p, Math.round(8 * big), 5, C('#3a332f'), C('#17161a'), 4.2, 2.1, .6);
+    this.burst(p, Math.round(12 * big), 17, ['#2b2d31', '#55585f', '#8f949b', '#191a1d'], .34, 1.1);
+    this.burst(p, Math.round(9 * big), 24, ['spark'], .1, .6);
   }
   burst(p, n, speed, colors, size = 0.5, life = 0.9, smoke = false, dir = null) {
+    if (colors[0] === 'spark') return this.smoke(p, n, speed * .55, hot('#ffb765', 9), hot('#ff5a14', 3), size * 2.4, life, 1);
     for (let i = 0; i < n; i++) {
       size = Math.min(size, 2); const b = this.bit[this.bi], k = this.bi; this.bi = (this.bi + 1) % BITS;
       b.p.copy(p);
       b.v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize().multiplyScalar(speed * (.4 + Math.random() * .8));
       if (dir) b.v.addScaledVector(dir, speed * .6);
       b.max = b.life = life * (.6 + Math.random() * .7); b.size = size * (.6 + Math.random() * .8); b.smoke = smoke;
-      this.bits.setColorAt(k, C(colors[Math.floor(Math.random() * colors.length)]));
+      const c = colors[Math.floor(Math.random() * colors.length)]; this.bits.setColorAt(k, C(c));
     }
     this.bits.instanceColor.needsUpdate = true;
   }
@@ -316,9 +229,11 @@ export class View {
     this.copies.forEach((c, i) => c.position.set((cx + (i & 1)) * L, 0, (cz + (i >> 1)) * L));
     this.sky.position.copy(cam.position);
     this.ground.position.set(Math.round(p.p.x / PITCH) * PITCH, 0, Math.round(p.p.z / PITCH) * PITCH);
-    const cu = this.cityMat.uniforms;
+    const snap = 2, sx = Math.round(p.p.x / snap) * snap, sy = Math.round(p.p.y / snap) * snap, sz = Math.round(p.p.z / snap) * snap;
+    this.sun.target.position.set(sx, sy, sz); this.sun.position.set(sx, sy, sz).addScaledVector(SUN, 260);
+    const cu = this.cityMat.userData.uniforms; this.sky.material.uniforms.time.value = this.t;
     if (g.tilted) cu.up.value.copy(g.U);
-    cu.tilt.value = this.tiltK; cu.time.value = this.t; this.ground.material.uniforms.tilt.value = this.tiltK;
+    cu.tilt.value = this.tiltK; cu.time.value = this.t;
 
     // ---- cars
     this.hero.visible = !g.attract;
@@ -327,7 +242,8 @@ export class View {
       const lat = Math.max(-1, Math.min(1, (input.steer || 0) * speed / 45));
       this.hero.quaternion.multiply(q.setFromEuler(new T.Euler(-(input.gas || 0) * .03, -lat * (p.sliding ? .34 : .08), lat * .07)));
     }
-    const n = { traffic: 0, cop: 0, mag: 0 }; let sh = 0, rb = 0;
+    this.spin = (this.spin || 0) + p.v.dot(p.f) / .37 * dt; this.wheels.forEach((w, i) => w.rotation.set(this.spin, i < 2 ? -(input.steer || 0) * .42 : 0, 0));
+    const n = { traffic: 0, suv: 0, cop: 0, mag: 0 }; let nearCop = 999; let sh = 0, rb = 0;
     const shade = (pos, size) => {
       if (sh >= CAP) return;
       const d = g.shadowAt(pos); if (d > 60) return;
@@ -337,23 +253,27 @@ export class View {
     };
     const on = Math.floor(this.t * 7) % 2;
     for (const c of g.cars) {
-      const f = this.fleet[c.type], i = n[c.type]++;
+      const kind = c.type === 'traffic' ? MODEL[c.color] : c.type, f = this.fleet[kind], i = n[kind]++;
       const s = c.state === 'wreck' ? Math.max(.01, Math.min(1, 6 - c.t)) : 1;
       f.setMatrixAt(i, m.compose(c.p, c.q, one.set(s, s, s)));
-      f.setColorAt(i, c.state === 'wreck' ? DARK : c.type === 'traffic' ? PAINT[c.color] : WHITE);
+      f.setColorAt(i, c.state === 'wreck' ? CHAR : c.type === 'traffic' ? PAINT[c.color] : WHITE);
       if (c.p.distanceToSquared(p.p) < 8000) shade(c.p, 5.2);
       if (c.type !== 'traffic' && c.state !== 'wreck') {
-        const y = c.type === 'mag' ? .85 : .6;
+        const y = c.type === 'mag' ? .76 : .44;
+        if (c.type === 'cop') this.decal.setMatrixAt(this.dn = (this.dn || 0), m.compose(c.p, c.q, V(1, 1, 1))), this.dn++;
+        const cd = c.p.distanceTo(p.p); if (cd < nearCop) { nearCop = cd; this.strobe.position.copy(c.p).addScaledVector(g.U, 2.2); }
         for (const [mesh, x, lit] of [[this.red, .38, on], [this.blue, -.38, !on]]) {
-          const k = lit ? 1.5 : .6;
-          mesh.setMatrixAt(rb, m.compose(tmp.set(x, y, -.4).applyQuaternion(c.q).add(c.p), c.q, V(k, k, k)));
+          const k = lit ? 1 : .02;
+          mesh.setMatrixAt(rb, m.compose(tmp.set(x * .74, y, -.3).applyQuaternion(c.q).add(c.p), c.q, V(k, k, k)));
         }
         rb++;
       }
-      if (c.state === 'wreck' && c.t < 3 && Math.random() < .25) this.burst(c.p, 1, 2, ['#5a5268', '#8b8296'], 1.1, 1.3, true);
+      if (c.state === 'wreck' && c.t < 4 && Math.random() < .3) { this.smoke(c.p, 1, 1.4, C('#2c2826'), C('#4a4744'), 1.9, 1.8, .5, g.U); if (c.t < 2.2) this.smoke(c.p, 1, 1, hot('#ff9a30', 6), hot('#ff3208', 2), 1.1, .35, .8, g.U); }
     }
     if (!g.attract) shade(p.p, 5.6);
     for (const k in this.fleet) { this.fleet[k].count = n[k]; this.fleet[k].instanceMatrix.needsUpdate = true; this.fleet[k].instanceColor.needsUpdate = true; }
+    this.decal.count = this.dn || 0; this.dn = 0; this.decal.instanceMatrix.needsUpdate = true;
+    this.strobe.color.set(on ? '#ff2030' : '#2a5cff'); this.strobe.intensity = nearCop < 60 ? 13 : 0;
     for (const x of [this.red, this.blue]) { x.count = rb; x.instanceMatrix.needsUpdate = true; }
     this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
 
@@ -364,7 +284,7 @@ export class View {
       this.ring.quaternion.setFromUnitVectors(V(0, 1, 0), g.U);
       this.ring.scale.setScalar(1.3 + high * .035 + Math.sin(this.t * 14) * .12);
     }
-    if (p.sliding && Math.random() < .8) this.burst(tmp.copy(p.p).addScaledVector(p.f, -1.8).addScaledVector(p.u, -1), 1, 2.5, ['#fff6ea', '#e6d8dc'], .8, .6, true);
+    if (p.sliding && Math.random() < .8) this.smoke(tmp.copy(p.p).addScaledVector(p.f, -1.7).addScaledVector(p.u, -.9), 2, 1.6, C('#c9c4bd'), C('#e2ddd6'), 1.3, .8, .34, p.u);
 
     // ---- goals
     this.vault.visible = !!g.vault && !g.over && !g.locked; this.drop.visible = !!g.drop && !g.over;
@@ -372,7 +292,7 @@ export class View {
       this.vault.position.copy(g.vault.p);
       this.vault.quaternion.setFromUnitVectors(V(0, 0, 1), g.vault.n);
       this.vault.scale.setScalar(1 + Math.sin(this.t * 5) * .06);
-      this.safe.rotation.set(this.t * 1.1, this.t * 1.6, 0);
+      this.safe.rotation.set(0, Math.sin(this.t * 1.3) * .45, 0);
     }
     this.loot.visible = g.bags > 0; this.loot.scale.setScalar(Math.min(1.7, .9 + g.bags * .15));
     if (g.drop) {
@@ -384,7 +304,7 @@ export class View {
     const guide = g.vault && !g.over && !g.attract; let tn = 0;
     this.arrow.visible = !!guide && !this.ring.visible;
     if (guide) {
-      const home = g.target === 'hideout', col = home ? PINK : LIME; this.trail.material.color.set(col); this.arrow.material.color.set(col);
+      const home = g.target === 'hideout', col = home ? PINK : LIME; this.trail.material.color.copy(hot(col, 1.5)); this.arrow.material.color.copy(hot(col, 1.25));
       const way = g.route(), goal = home ? g.drop.p : g.vault.p; let next = goal;
       if (!g.tilted) {
         let carry = 10 - (this.t * 9) % 10, gone = 0;
@@ -422,6 +342,14 @@ export class View {
       this.bits.setMatrixAt(i, m.compose(b.p, q, V(s, s, s)));
     }
     this.bits.instanceMatrix.needsUpdate = true;
+    const A = this.pa;
+    for (let i = 0; i < PUFFS; i++) {
+      const b = this.puff[i]; if (b.life <= 0) { A.size[i] = 0; A.tint[i * 4 + 3] = 0; continue; }
+      b.life -= dt; const t = 1 - Math.max(0, b.life / b.max); b.v.multiplyScalar(Math.exp(-2.2 * dt)).addScaledVector(g.down, -2.2 * dt); b.p.addScaledVector(b.v, dt);
+      b.p.toArray(A.position, i * 3); A.size[i] = b.size * (.5 + t * 1.3);
+      A.tint[i * 4] = b.a.r + (b.b.r - b.a.r) * t; A.tint[i * 4 + 1] = b.a.g + (b.b.g - b.a.g) * t; A.tint[i * 4 + 2] = b.a.b + (b.b.b - b.a.b) * t; A.tint[i * 4 + 3] = b.o * Math.min(1, t * 9) * (1 - t) ** 1.3;
+    }
+    for (const k in A) this.puffs.geometry.attributes[k].needsUpdate = true;
 
     // ---- air rushing past
     const a = this.streak.geometry.attributes.position, l = Math.min(.14, speed * .0016);
@@ -431,8 +359,9 @@ export class View {
       a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x - p.v.x * l, y - p.v.y * l, z - p.v.z * l);
     });
     a.needsUpdate = true;
-    this.streak.material.opacity = g.attract || g.over ? 0 : Math.min(.75, Math.max(0, (speed - 34) / 45));
-    this.r.render(this.scene, cam);
+    this.streak.material.opacity = g.attract || g.over ? 0 : Math.min(.22, Math.max(0, (speed - 40) / 160));
+    this.blur = (this.blur || 0) + ((g.attract || g.over ? 0 : Math.max(0, Math.min(1, (speed - 24) / 50))) - (this.blur || 0)) * ease(5, dt);
+    this.post.render(this.scene, cam, this.blur, this.t);
   }
   // Screen position of a world point: x and y in 0..1, and whether it is in view.
   project(p) {

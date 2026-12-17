@@ -1,5 +1,5 @@
 import { Game, UPGRADES } from './sim.js';
-import { View, FACE } from './view.js';
+import { View, QUALITY } from './view.js';
 import { wrap, street, PITCH } from './city.js';
 import * as snd from './audio.js';
 
@@ -9,12 +9,13 @@ const touch = matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(locati
 document.body.classList.toggle('touch', touch);
 
 // ---------- saved progress ----------
-let save = { stash: 0, best: 0, runs: 0, up: { engine: 0, hull: 0, coil: 0 }, mute: false, learnt: false, cashed: false };
+let save = { stash: 0, best: 0, runs: 0, up: { engine: 0, hull: 0, coil: 0 }, mute: false, learnt: false, cashed: false, gfx: 'auto' };
 try { const s = JSON.parse(localStorage.getItem('tiltaway')); if (s && s.up) save = { ...save, ...s, up: { ...save.up, ...s.up } }; } catch { /* private mode */ }
 const store = () => { try { localStorage.setItem('tiltaway', JSON.stringify(save)); } catch { /* private mode */ } };
 
 const game = new Game(save.up);
-const view = new View($('view'));
+const firstLook = () => (touch ? 'medium' : 'high');
+const view = new View($('view'), save.gfx === 'auto' ? firstLook() : save.gfx);
 const input = { steer: 0, gas: 0, drift: false };
 let mode = 'menu', slow = 1, slowT = 0, freeze = 0, teach = 0, spare = 0;
 
@@ -98,7 +99,7 @@ function toast(big, small = '') {
 }
 const NAMES = { l: 'left', r: 'right', f: 'ahead' };
 game.on((type, d) => {
-  if (game.attract) { if (type === 'explode') view.burst(d.p, 14, 16, ['#ffbd33', '#ff6f59', '#fff6ea'], 0.9); return; }
+  if (game.attract) { if (type === 'explode') view.explode(d.p, .7); return; }
   const p = game.player;
   switch (type) {
     case 'tilt': snd.play('tilt'); slow = 0.3; slowT = 0.32; view.kick = 16; buzz(20); break;
@@ -107,22 +108,21 @@ game.on((type, d) => {
     case 'land': snd.play('land', d.impact); view.shake = Math.min(0.8, d.impact / 60); break;
     case 'slam':
       snd.play('slam'); view.shake = 1.5; freeze = 0.07; view.kick = 12; buzz(60);
-      view.burst(p.p, 46, 26, ['#fff6ea', '#d4ff3a', '#ffbd33'], 0.8, 0.8, false, game.U); break;
-    case 'crash': snd.play('crash', d.n); view.shake = Math.max(view.shake, Math.min(0.9, d.n / 40)); view.burst(p.p, 10, 14, ['#ffbd33', '#fff6ea'], 0.35, 0.5); break;
-    case 'scrape': snd.play('crash', d.n * 0.6); view.shake = Math.max(view.shake, Math.min(0.6, d.n / 50)); view.burst(p.p, 6, 10, ['#ffbd33', '#fff6ea'], 0.25, 0.4); break;
+      view.burst(p.p, 34, 24, ['#3a3b3f', '#6d6a66', '#8f8a82'], 0.34, 0.9, false, game.U); view.smoke(p.p, 16, 13, view.dust[0], view.dust[1], 2.8, 1.1, 0.5); break;
+    case 'crash': snd.play('crash', d.n); view.shake = Math.max(view.shake, Math.min(0.9, d.n / 40)); view.burst(p.p, 14, 16, ['spark'], 0.08, 0.5); view.burst(p.p, 6, 10, ['#c8d4da', '#2b2d31'], 0.16, 0.8); break;
+    case 'scrape': snd.play('crash', d.n * 0.6); view.shake = Math.max(view.shake, Math.min(0.6, d.n / 50)); view.burst(p.p, 10, 13, ['spark'], 0.07, 0.4); break;
     case 'hurt': $('hurt').style.opacity = Math.min(0.85, 0.25 + d.n / 18); buzz(40); break;
     case 'explode': {
       const dist = d.p.distanceTo(p.p); if (dist > 170) break;
-      view.burst(d.p, dist < 70 ? 18 : 8, 18, d.cop ? ['#ff2348', '#2f7bff', '#fff6ea', '#ffbd33'] : ['#ffbd33', '#ff6f59', '#fff6ea'], 0.9);
-      view.burst(d.p, 3, 4, ['#5a5268'], 2.2, 1.2, true); snd.play('boom', Math.max(0.12, 1 - dist / 120)); break;
+      view.explode(d.p, dist < 70 ? 1 : .45); snd.play('boom', Math.max(0.12, 1 - dist / 120)); break;
     }
     case 'boost': snd.play('boost'); view.kick = 14; break;
     case 'style':
       if (d.label === 'Near miss') snd.play('near'); else snd.play('style', d.chain);
       feed(d.chain > 1 ? `${d.label} x${d.chain}` : d.label, money(d.cash)); break;
-    case 'vault': snd.play('vault'); view.burst(d.p, 60, 24, ['#d4ff3a', '#fff6ea'], 0.4, 1.2); view.kick = 10;
+    case 'vault': snd.play('vault'); view.burst(d.p, 60, 24, ['#4f7a4a', '#7d9b6a', '#c9d3b4'], 0.34, 1.5); view.kick = 10;
       toast(`${money(d.value)} loot`, game.guided ? 'Now follow the pink arrows to the hideout' : game.bags === 1 ? 'Cash in at the hideout, or grab another first' : `All your loot now pays x${game.mult}`); if (game.guided) { slow = 0.25; slowT = 1.6; } buzz(40); break;
-    case 'bank': snd.play('bank'); view.burst(d.p, 80, 26, ['#ff35c8', '#fff6ea', '#d4ff3a'], 0.8, 1.5, false, game.U);
+    case 'bank': snd.play('bank'); view.burst(d.p, 80, 26, ['#4f7a4a', '#7d9b6a', '#c9d3b4'], 0.4, 1.5, false, game.U);
       toast(`${money(d.total)} safe`, 'Car repaired, power full, fewer cops'); if (!save.cashed) { save.cashed = true; store(); } game.guided = false; buzz(80); break;
     case 'over': finish(d.why); break;
   }
@@ -149,7 +149,7 @@ function play() {
 }
 function setPause(v) { mode = v ? 'pause' : 'play'; show(v ? 'paused' : ''); snd.pause(v); if (v) { keys.clear(); dropStick(); touchDrift = false; $('resume').focus(); } }
 function finish(why) {
-  snd.play(why === 'wrecked' ? 'boom' : 'over', 1); if (why === 'wrecked') view.burst(game.player.p, 70, 26, ['#ffbd33', '#ff6f59', '#fff6ea', '#d4ff3a'], 1, 1.4);
+  snd.play(why === 'wrecked' ? 'boom' : 'over', 1); if (why === 'wrecked') view.explode(game.player.p, 2.2);
   view.shake = 1.4; slow = 0.25; slowT = 1;
   const best = game.banked > save.best;
   save.stash += game.banked; save.runs++; if (best) save.best = game.banked; if (game.stats.vaults) save.learnt = true; store();
@@ -181,6 +181,9 @@ function drawGarage() {
 }
 function toggleMute() { save.mute = !save.mute; store(); snd.mute(save.mute); for (const b of document.querySelectorAll('.mute')) b.textContent = save.mute ? 'Sound off' : 'Sound on'; }
 for (const b of document.querySelectorAll('.mute')) { b.onclick = toggleMute; b.textContent = save.mute ? 'Sound off' : 'Sound on'; }
+const gfxLabel = () => { for (const b of document.querySelectorAll('.gfx')) b.textContent = 'Graphics: ' + save.gfx; };
+for (const b of document.querySelectorAll('.gfx')) b.onclick = () => { const o = ['auto', ...Object.keys(QUALITY)]; save.gfx = o[(o.indexOf(save.gfx) + 1) % o.length]; store(); view.setQuality(save.gfx === 'auto' ? firstLook() : save.gfx); gfxLabel(); };
+gfxLabel();
 for (const b of document.querySelectorAll('.go')) b.onclick = play;
 $('resume').onclick = () => setPause(false);
 $('quit').onclick = () => { snd.pause(false); menu(); };
@@ -200,7 +203,7 @@ let shownBag = 0;
 const mark = (el, pos, label, extra = '', quiet = false) => {
   const s = view.project(pos), W = innerWidth, H = innerHeight, tall = W < 760 && H > W; el.hidden = quiet && !s.out; if (el.hidden) return;
   // keep labels clear of the panels, the map and the controls
-  const x = Math.max(tall ? 62 : $('map').offsetWidth + 90, Math.min(W - 62, s.x * W)), y = Math.max(tall ? 330 : extra ? 190 : 134, Math.min(H - (tall ? 270 : Math.min(250, H * .5)), s.y * H));
+  const x = Math.max(tall ? 62 : $('map').offsetWidth + 90, Math.min(W - 62, s.x * W)), y = Math.max(tall ? 330 : extra ? 236 : 134, Math.min(H - (tall ? 270 : Math.min(250, H * .5)), s.y * H));
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   el.classList.toggle('out', s.out); el.style.setProperty('--a', s.a + 'rad');
   el.querySelector('span').textContent = label; const k = el.querySelector('kbd'); if (k) { k.hidden = !extra; k.textContent = extra; }
@@ -218,7 +221,7 @@ function hud(dt) {
   const hint = g.hint(), low = g.energy < 20;
   for (const b of document.querySelectorAll('[data-tilt]')) { b.classList.toggle('hot', b.dataset.tilt === hint && !low); b.classList.toggle('on', g.tiltKey === b.dataset.tilt); }
   $('tilts').classList.toggle('active', g.tilted);
-  const d = g.down; $('tilts').style.setProperty('--down', d.x > 0 ? FACE.nx : d.x < 0 ? FACE.px : d.z > 0 ? FACE.nz : d.z < 0 ? FACE.pz : '#fff6ea');
+$('tilts').style.setProperty('--down', '#d4ff3a');
 
   const name = { l: lastKeys ? 'Q' : '◄', r: lastKeys ? 'E' : '►', f: lastKeys ? 'F' : '▲' }[hint] || '';
   const home = g.target === 'hideout';
@@ -246,10 +249,10 @@ function hud(dt) {
 
   // map: heading up, streets as lines
   const S = 148, r = 74; map.setTransform(1, 0, 0, 1, 0, 0); map.clearRect(0, 0, S, S);
-  map.save(); map.beginPath(); map.arc(r, r, r - 1, 0, 7); map.clip(); map.fillStyle = 'rgba(29,26,51,.82)'; map.fillRect(0, 0, S, S);
+  map.save(); map.beginPath(); map.arc(r, r, r - 1, 0, 7); map.clip(); map.fillStyle = 'rgba(16,18,24,.82)'; map.fillRect(0, 0, S, S);
   const c = view.cam, e = c.matrixWorld.elements; let fx = p.f.x, fz = p.f.z; if (Math.hypot(fx, fz) < 0.3) { fx = -e[8]; fz = -e[10]; }
   map.translate(r, r); map.rotate(-Math.atan2(fx, -fz)); const z = 0.46; map.scale(z, z);
-  map.strokeStyle = '#6d6790'; map.lineWidth = 16; map.beginPath();
+  map.strokeStyle = '#5f6573'; map.lineWidth = 16; map.beginPath();
   for (let i = -3; i <= 3; i++) { const x = street(p.p.x) + i * PITCH - p.p.x, y = street(p.p.z) + i * PITCH - p.p.z; map.moveTo(x, -200); map.lineTo(x, 200); map.moveTo(-200, y); map.lineTo(200, y); }
   map.stroke();
   if (g.vault && !g.over) {                         // the route, same colour as the arrows on the road
@@ -284,11 +287,16 @@ export function frame(dt) {
   let cop = 999; for (const c of game.cars) if (c.type !== 'traffic' && c.state === 'drive') cop = Math.min(cop, c.p.distanceTo(p.p));
   snd.update({ live: mode === 'play' && !game.over, speed: p.v.length(), gas: input.gas, air: !p.ground, tilted: game.tilted, heat: game.stars, cop });
 }
+// On Auto, a device that struggles gets a lighter picture, then fewer pixels.
+function ease_() {
+  if (save.gfx === 'auto' && view.quality !== 'low') view.setQuality(view.quality === 'high' ? 'medium' : 'low');
+  else if (view.ratio > 0.6) { view.ratio = Math.max(0.6, view.ratio * 0.84); view.resize(); }
+}
 function loop(now) {
   const raw = (now - last) / 1000; last = now;
   if (!window.__hold) frame(Math.min(raw, 0.05));
   // too slow for this screen? draw fewer pixels
-  if (mode === 'play' && raw > 0.024 && raw < 0.2) { if (++slowFrames > 70 && view.ratio > 0.7) { view.ratio = Math.max(0.7, view.ratio * 0.82); view.resize(); slowFrames = 0; } } else slowFrames = Math.max(0, slowFrames - 0.5);
+  if (mode === 'play' && raw > 0.024 && raw < 0.2) { if (++slowFrames > 55) { slowFrames = 0; ease_(); } } else slowFrames = Math.max(0, slowFrames - 0.5);
   requestAnimationFrame(loop);
 }
 addEventListener('resize', () => view.resize());
