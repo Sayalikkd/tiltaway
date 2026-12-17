@@ -10,14 +10,14 @@ Play: https://tiltaway.netlify.app
 
 ## How it plays
 
-- **Tilt sideways** (Q, E) to land on a building and drive up it to a vault.
-- **Tilt ahead** (F) to fall down the avenue. Let go and you land on the road still carrying that speed.
-- **Let go while high up** and you come down as a meteor that wrecks every cop nearby.
+- **One TILT button** (Space) makes a wall the new road: the vault's wall if one is in reach, otherwise the nearest. Everything without special tyres falls off the street.
+- **You always come back.** After 5 seconds, when you grab the vault, or when you press it again, the car is flown back to the nearest street. From high up you land as a meteor that wrecks every cop nearby.
+- To choose a direction yourself, use Q, E or F. F falls down the avenue and lands you back on the road still carrying that speed.
 - Loot only counts once you **cash in**: follow the pink arrows to the hideout and drive into the pink light. Each extra vault you carry first makes all of it pay more, but get wrecked or busted and it is gone.
 - From three stars, the police send black interceptors whose tyres grip any wall.
 - Banked money buys engine, hull and coil upgrades that carry over between runs.
 
-Every screen has a joystick (finger or mouse) and on-screen tilt and drift buttons. The car drives itself forward once you use the joystick; pull it down to brake. Keyboard works alongside: WASD or arrows drive, Space drifts, Esc pauses, M mutes. On a gamepad, bumpers tilt, Y tilts ahead and A drifts.
+Every screen has a joystick (finger or mouse) and Tilt, Brake and Drift buttons. The car drives forward once you use them, keeps itself straight on a street and aims for the vault on a wall; your steering always wins. Keys: WASD or arrows drive, Space tilts, Shift drifts, Esc pauses, M mutes. On a gamepad A tilts and B drifts.
 
 ## Graphics
 
@@ -47,6 +47,7 @@ Netlify publishes the `site` folder (see `netlify.toml`).
 After changing the rules, check that the game is still playable and fair:
 
     node tools/playtest.mjs 16 240
+    node tools/return-test.mjs
 
 ## Credits
 

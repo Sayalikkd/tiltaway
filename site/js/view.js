@@ -201,16 +201,16 @@ export class View {
       cam.up.copy(this.cup); cam.lookAt(tmp.copy(p.p).add(V(0, 16, 0)));
       this.off.copy(want);
     } else {
-      const falling = !p.ground && !g.over && (g.tilted ? high > 5 : high > 13);
+      const falling = !p.ground && !g.over && !g.home && (g.tilted ? high > 5 : high > 13);
       this.fallK += ((falling ? 1 : 0) - this.fallK) * ease(falling ? 6 : 8, dt);
       const k = this.fallK, U = g.U;
       const want = V().addScaledVector(p.f, -9.6 * (1 - k) - 2.5 * k).addScaledVector(U, 4.5 * (1 - k) + 14 * k);
       if (Math.abs(U.y) < .5) want.y += 3 * k;
-      this.off.lerp(want, ease(9, dt));
+      this.off.lerp(want, ease(g.home ? 14 : 9, dt));
       const look = V().addScaledVector(p.f, 8 * (1 - k) + 2 * k).addScaledVector(U, -.6 * (1 - k) - 18 * k);
       this.look.lerp(look, ease(10, dt));
       const up = V().copy(U).multiplyScalar(1 - k * .85).addScaledVector(p.f, k).normalize();
-      this.cup.lerp(up, ease(8, dt)).normalize();
+      this.cup.lerp(up, ease(g.home ? 15 : 8, dt)).normalize();
       const d = tmp.copy(this.off); d.y = Math.max(d.y, 1 - p.p.y); const len = d.length(); d.divideScalar(len);
       const free = raycast(p.p, d, len + .8);
       cam.position.copy(p.p).addScaledVector(d, Math.max(1.6, Math.min(len, free - .8)));
@@ -278,7 +278,7 @@ export class View {
     this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
 
     // ---- where you are about to land
-    this.ring.visible = !p.ground && !g.over && !g.attract && high > 4 && high < 139;
+    this.ring.visible = !p.ground && !g.home && !g.over && !g.attract && high > 4 && high < 139;
     if (this.ring.visible) {
       this.ring.position.copy(p.p).addScaledVector(g.down, high - .15);
       this.ring.quaternion.setFromUnitVectors(V(0, 1, 0), g.U);
@@ -302,7 +302,7 @@ export class View {
     }
     // ---- the way there
     const guide = g.vault && !g.over && !g.attract; let tn = 0;
-    this.arrow.visible = !!guide && !this.ring.visible;
+    this.arrow.visible = !!guide && !this.ring.visible && !g.home;
     if (guide) {
       const home = g.target === 'hideout', col = home ? PINK : LIME; this.trail.material.color.copy(hot(col, 1.5)); this.arrow.material.color.copy(hot(col, 1.25));
       const way = g.route(), goal = home ? g.drop.p : g.vault.p; let next = goal;

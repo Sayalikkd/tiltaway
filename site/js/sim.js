@@ -46,6 +46,7 @@ export class Game {
     this.tilted = false;
     this.tiltKey = '';
     this.energy = 100; this.aim = false;
+    this.home = null; this.want = 0; this.returnT = 0;
     this.maxHull = 100 + this.up.hull * 30;
     this.hull = this.maxHull;
     this.heat = 0;
@@ -84,21 +85,73 @@ export class Game {
   axis(key) {                     // direction a tilt key would make "down"
     const f = snap(this.player.f, V());
     if (key === 'f') return f;
+    if (key === 'b') return f.negate();
     const r = V().crossVectors(f, Y);
     return key === 'r' ? r : r.negate();
   }
   tilt(key) {
-    if (this.over) return false;
+    if (this.over || this.home) return false;
     if (this.tilted) { this.untilt(); return true; }
     if (this.energy < 20) { this.emit('empty'); return false; }
+    if (key === 'auto' && !(key = this.smart())) { this.want = 1.8; return true; }
+    this.want = 0;
     const aimed = this.hint() === key;
     this.setDown(this.axis(key));
     this.tilted = true; this.tiltKey = key;
-    if (key !== 'f') this.noseUp(aimed);
+    if (aimed || key !== 'f') this.noseUp(aimed);
     this.loosen();
+    this.returnT = 0;
     this.emit('tilt', { key });
     return true;
   }
+  // One button: the vault's wall if it is in reach, otherwise whichever wall is
+  // closest. Pressed a moment early on the way to a vault, it waits (returns '').
+  smart() {
+    const hint = this.hint(); if (hint) return hint;
+    const p = this.player, d = t1.copy(this.vault.p).sub(p.p), cop = this.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceToSquared(p.p) < 1600);
+    const across = Math.abs(d.dot(this.vault.n)), along = Math.abs(this.vault.n.x ? d.z : d.x);
+    if (this.target === 'vault' && !cop && across < 22 && along < 100 && d.dot(p.f) > 0) return '';
+    const l = raycast(p.p, this.axis('l'), 40), r = raycast(p.p, this.axis('r'), 40);
+    return Math.min(l, r) > 24 ? 'f' : l < r ? 'l' : 'r';
+  }
+
+  // Coming back always ends on the nearest street, upright, facing the way you
+  // need to go. Left to physics, a quarter of tilts used to strand you on a roof.
+  goHome() {
+    const p = this.player, sx = street(p.p.x), sz = street(p.p.z), alongZ = Math.abs(p.p.x - sx) <= Math.abs(p.p.z - sz), ax = alongZ ? 'z' : 'x';
+    const goal = this.target === 'hideout' ? this.drop.p : this.vault.p, go = goal[ax] - p.p[ax], flat = Math.hypot(p.v.x, p.v.z);
+    const sign = Math.abs(p.v[ax]) > 20 && p.p.y < 6 ? Math.sign(p.v[ax]) : Math.sign(go) || 1;
+    const dir = V(); dir[ax] = sign; p.f.copy(dir); p.u.copy(Y);
+    const off = alongZ ? p.p.x - sx : p.p.z - sz;
+    if (p.p.y < 5 && Math.abs(off) < 8) { p.v.copy(dir).multiplyScalar(Math.max(flat, 22)); return; }   // already down: keep the speed
+    const T = clamp(0.5 + p.p.y / 75, 0.5, 1.4), to = V(sx, R, sz); to[ax] = p.p[ax] + sign * 9; to[alongZ ? 'x' : 'z'] += (alongZ ? -sign : sign) * 3.6;
+    this.home = { t: 0, T, from: p.p.clone(), to, dir, hop: Math.abs(off) > 10.5 ? 5 : 0 };
+  }
+  stepHome(dt) {
+    const h = this.home, p = this.player; h.t += dt;
+    const k = Math.min(1, h.t / h.T), e = 1 - (1 - k) ** 2.4, was = t3.copy(p.p);
+    p.p.set(h.from.x + (h.to.x - h.from.x) * e, h.from.y + (h.to.y - h.from.y) * k * k + h.hop * 4 * k * (1 - k), h.from.z + (h.to.z - h.from.z) * e);
+    p.v.copy(p.p).sub(was).divideScalar(dt); p.ground = false; p.air = 1;
+    if (k < 1) return;
+    this.home = null; p.v.copy(h.dir).multiplyScalar(30); p.air = 0;
+    this.land(Math.sqrt(2 * G_NORMAL * Math.max(0, h.from.y - R))); p.ground = true;
+  }
+
+  // Hands off the stick, the car keeps itself straight on a street and aims for
+  // the vault on a wall. Any steering of yours wins.
+  assist(inp) {
+    const p = this.player; if (Math.abs(inp.steer) > 0.06 || !p.ground || inp.drift || p.v.length() < 6) return inp;
+    const to = t2; let gain = 2.2;
+    if (this.tilted) { if (this.locked || this.vault.n.dot(this.U) < 0.9) return inp; to.copy(this.vault.p).sub(p.p); }
+    else {
+      const s = snap(p.f, t3), z = Math.abs(s.z) > 0.5, off = z ? p.p.x - street(p.p.x) : p.p.z - street(p.p.z);
+      if (s.dot(p.f) < 0.8 || Math.abs(off) > 10) return inp;
+      to.copy(s).multiplyScalar(22); const pull = Math.abs(off) > 6 ? -(off - Math.sign(off) * 5) : 0; if (z) to.x += pull; else to.z += pull; gain = 1.6;
+    }
+    to.addScaledVector(p.u, -to.dot(p.u)); const r = t1.crossVectors(p.f, p.u);
+    return { ...inp, steer: clamp(Math.atan2(to.dot(r), to.dot(p.f)) * gain, -0.8, 0.8) };
+  }
+
   // Come out of a sideways tilt climbing: nothing useful is ever below you.
   // If the prompt was showing, throw the car so it lands on the vault's wall.
   noseUp(aimed) {
@@ -120,6 +173,7 @@ export class Game {
     this.setDown(V(0, -1, 0));
     this.tilted = false; this.tiltKey = '';
     this.loosen();
+    if (!this.over && !this.attract) this.goHome();
     this.emit('untilt');
   }
   setDown(d) {
@@ -164,11 +218,14 @@ export class Game {
     this.runT += dt;
 
     if (this.tilted) {
-      this.energy -= dt * (100 / 6) * (1 - 0.11 * this.up.coil);
-      if (this.energy <= 0) { this.energy = 0; this.untilt(); }
-    } else this.energy = Math.min(100, this.energy + 9 * dt);
+      this.energy -= dt * (100 / 5) * (1 - 0.11 * this.up.coil);
+      if (this.returnT > 0 && (this.returnT -= dt) <= 0) this.untilt();          // got the vault: straight back down
+      else if (this.energy <= 0) { this.energy = 0; this.untilt(); }
+    } else this.energy = Math.min(100, this.energy + 13 * dt);
 
-    for (let i = 0; i < 2; i++) this.drive(p, dt / 2, input, this.topSpeed, true);
+    if (this.want > 0 && !this.tilted && !this.home) { this.want -= dt; const h = this.hint(); if (h) this.tilt(h); }
+    if (this.home) this.stepHome(dt);
+    else { const inp = this.assist(input); for (let i = 0; i < 2; i++) this.drive(p, dt / 2, inp, this.topSpeed, true); }
     this.orient(p, 1 - Math.exp(-11 * dt));
     this.stepCars(dt);
     this.touch(dt);
@@ -180,7 +237,7 @@ export class Game {
     const near = this.cars.some((c) => c.state === 'drive' && c.type !== 'traffic' && c.p.distanceToSquared(p.p) < 64);
     if (near && p.v.length() < 4) {
       this.bust += dt;
-      if (this.bust > 2.4) this.end('busted');
+      if (this.bust > 3.6) this.end('busted');
     } else this.bust = Math.max(0, this.bust - dt * 2);
   }
 
@@ -205,7 +262,7 @@ export class Game {
     this.chain = Math.min(10, this.chain + 1); this.chainT = 5;
     const got = cash * this.chain;
     this.bag += got;
-    this.energy = Math.min(100, this.energy + energy);
+    if (!this.tilted) this.energy = Math.min(100, this.energy + energy);   // a tilt always runs out on time
     this.emit('style', { label, cash: got, chain: this.chain });
   }
 
@@ -217,7 +274,7 @@ export class Game {
     let s = c.v.dot(c.f), lat = c.v.dot(r);
     if (c.ground) {
       const k = clamp(Math.abs(s) / 9, 0, 1) * (s < -0.5 ? -1 : 1);
-      const yaw = -inp.steer * k * (inp.drift ? 3.1 : 2.35) / (1 + Math.max(0, s) / 110);
+      const yaw = -inp.steer * k * (inp.drift ? 3.1 : isPlayer ? 2.6 : 2.35) / (1 + Math.max(0, s) / (isPlayer ? 62 : 110));
       c.f.applyAxisAngle(U, yaw * dt); this.square(c);
       r.crossVectors(c.f, U);
       s = c.v.dot(c.f); lat = c.v.dot(r);
@@ -228,7 +285,7 @@ export class Game {
       lat *= Math.exp(-(inp.drift ? 1.7 : 8.5) * dt);
       if (isPlayer) {
         const sliding = inp.drift && Math.abs(lat) > 6;
-        if (sliding) { c.driftT = (c.driftT || 0) + dt; this.energy = Math.min(100, this.energy + 12 * dt); }
+        if (sliding) { c.driftT = (c.driftT || 0) + dt; if (!this.tilted) this.energy = Math.min(100, this.energy + 12 * dt); }
         else if (c.driftT) {
           if (c.driftT > 0.45 && !inp.drift) { s += Math.min(14, 7 + c.driftT * 6); this.emit('boost'); this.style('Drift', 40, 0); }
           if (!inp.drift) c.driftT = 0;
@@ -548,7 +605,7 @@ export class Game {
       const v = Math.round(this.vault.value * (1 + 0.25 * this.stars));
       this.bag += v; this.bags++; this.stats.vaults++;
       this.heat = Math.min(5.5, this.heat + (this.heat < 1 ? 1.05 : 0.7));
-      this.energy = Math.min(100, this.energy + 35);
+      if (this.tilted) this.returnT = 0.35; else this.energy = Math.min(100, this.energy + 35);
       this.emit('vault', { value: v, p: this.vault.p.clone() });
       this.pickVault();
       if (!this.drop) this.pickDrop();
@@ -601,9 +658,9 @@ export class Game {
     if (out > -1 || out < -34) return '';            // not in front of that wall
     const side = Math.abs(this.vault.n.x) ? d.z : d.x;
     const ax = this.vault.n.x ? 'z' : 'x', half = (this.vault.b[ax + '1'] - this.vault.b[ax + '0']) / 2;
-    if (Math.abs(side) > half + 18) return '';
-    for (const k of ['l', 'r', 'f']) if (this.axis(k).dot(this.vault.n) < -0.9) return k;
-    return 'turn';
+    if (Math.abs(side) > half + 25) return '';
+    for (const k of ['l', 'r', 'f', 'b']) if (this.axis(k).dot(this.vault.n) < -0.9) return k;
+    return '';
   }
   shadowAt(p) { return raycast(p, this.down, 140); }
 }

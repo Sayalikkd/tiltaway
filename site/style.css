@@ -73,8 +73,9 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; 
 .keys button { height: 72px; touch-action: none; display: grid; align-content: center; justify-items: center; gap: 4px; font-size: 25px; }
 .keys .a { display: block; } .k { font-size: 14px; opacity: .75; }
 .touch .k { display: none; }
-#drift { position: absolute; right: var(--pad); bottom: calc(var(--bot) + 154px); min-width: 124px; height: 58px; padding: 0 16px; border-radius: 12px; background: var(--ink); font: 400 17px/1 Bungee, sans-serif; touch-action: none; display: flex; align-items: center; justify-content: center; gap: 9px; }
-#drift:active { background: var(--lime); color: var(--ink); }
+#pedals { position: absolute; right: var(--pad); bottom: calc(var(--bot) + 160px); width: 262px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#drift, #brake { min-width: 0; height: 58px; padding: 0 16px; border-radius: 12px; background: var(--ink); font: 400 17px/1 Bungee, sans-serif; touch-action: none; display: flex; align-items: center; justify-content: center; gap: 9px; }
+#drift:active, #brake:active { background: var(--lime); color: var(--ink); }
 #car { right: auto; left: 50%; transform: translateX(-50%); }
 #map { bottom: auto; top: calc(var(--top) + 124px); width: 148px; height: 148px; }
 #goal { position: absolute; left: 50%; top: var(--top); transform: translateX(-50%); text-align: center; background: var(--lime); color: var(--ink); border-radius: 10px; padding: 8px 20px 9px; width: max-content; line-height: 1.2; }
@@ -88,7 +89,8 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; 
   #tip { top: calc(var(--top) + 174px); left: auto; right: var(--pad); transform: none; max-width: calc(100vw - 144px); font-size: 17px; }
   #car { left: auto; right: var(--pad); transform: none; bottom: auto; top: calc(var(--top) + 52px); width: 162px; padding: 4px 10px; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; } #car small { display: none; } #car p { font-size: 0; } #car b { font-size: 20px; }
   #feed { margin-top: 250px; }
-  #tilts { width: 214px; padding: 8px 9px 4px; } .keys { gap: 5px; } #base { width: 124px; height: 124px; left: var(--pad); } #nub { width: 60px; height: 60px; }
+  #tilts, #pedals { width: 214px; } #drift, #brake { padding: 0 6px; font-size: 15px; }
+  #tilts { padding: 8px 9px 4px; } .keys { gap: 5px; } #base { width: 124px; height: 124px; left: var(--pad); } #nub { width: 60px; height: 60px; }
 }
 
 /* ---- screens ---- */
@@ -100,7 +102,7 @@ h1 span:nth-child(2) { color: var(--gold); } h1 span:nth-child(3) { color: var(-
 h1 span { display: inline-block; animation: tip 7s cubic-bezier(.7, 0, .2, 1.3) infinite; }
 h1 span:nth-child(1) { animation: none; }
 h1 span:nth-child(n+5) { transform-origin: 50% 60%; } h1 span:nth-child(5) { animation-delay: .1s; } h1 span:nth-child(6) { animation-delay: .2s; } h1 span:nth-child(7) { animation-delay: .3s; } h1 span:nth-child(8) { animation-delay: .4s; }
-@keyframes tip { 0%, 80% { transform: none; } 85%, 93% { transform: rotate(90deg); } 98%, 100% { transform: none; } }
+@keyframes tip { 0%, 80% { transform: none; } 85%, 93% { transform: rotate(13deg); } 98%, 100% { transform: none; } }
 .lead { font-size: clamp(19px, 2.2vw, 25px); line-height: 1.3; max-width: 30em; margin: 12px 0 20px; }
 .go, .cta { background: var(--lime); color: var(--ink); font: 400 21px/1 Bungee, sans-serif; padding: 19px 28px; border-radius: 10px; box-shadow: 0 6px 0 #8aa81f; }
 .go:hover, .cta:hover { filter: brightness(1.07); } .go:active, .cta:active { transform: translateY(5px); box-shadow: 0 1px 0 #8aa81f; }
@@ -132,11 +134,18 @@ h1 span:nth-child(n+5) { transform-origin: 50% 60%; } h1 span:nth-child(5) { ani
   #toast { top: 36%; }
 }
 @media (max-height: 480px) {
-  #map { width: 84px; height: 84px; top: calc(var(--top) + 112px); } .keys button { height: 54px; } #drift { bottom: calc(var(--bot) + 130px); height: 48px; }
+  #map { width: 84px; height: 84px; top: calc(var(--top) + 112px); } .keys button { height: 54px; } #pedals { bottom: calc(var(--bot) + 138px); } #drift, #brake { height: 46px; } #tilt { height: 62px; }
   #base { width: 112px; height: 112px; } #nub { width: 54px; height: 54px; } #goal b { font-size: 17px; } #goal { padding: 5px 14px; } #tip { top: calc(var(--top) + 58px); font-size: 16px; max-width: 50vw; } #car { width: 140px; padding: 5px 10px 3px; } #car b { font-size: 22px; } #toast { top: 30%; }
   h1 { font-size: clamp(40px, 15vh, 80px); }
 }
 @media (prefers-reduced-motion: reduce) { h1 span, .marker kbd, .keys button.hot, #stars i.on { animation: none !important; } }
-#money, #stars, #pause, #tilts, #car, #drift { background: rgba(16, 18, 24, .8); }
+#money, #stars, #pause, #tilts, #car, #drift, #brake { background: rgba(16, 18, 24, .8); }
 .screen > .row .quiet { margin-top: 20px; min-height: 46px; }
 .marker kbd:not([hidden]) ~ i { display: none; }
+#tilt { width: 100%; height: 84px; border-radius: 9px; background: var(--paper); color: #14161d; display: grid; align-content: center; justify-items: center; gap: 5px; margin-bottom: 8px; touch-action: none; }
+#tilt b { font: 400 27px/1 Bungee, sans-serif; } #tilt.hot { background: var(--lime); animation: glow .35s infinite alternate; }
+@keyframes glow { from { box-shadow: 0 0 0 0 var(--lime); } to { box-shadow: 0 0 0 6px var(--lime); } }
+#tilt.back { background: var(--pink); } #tilt.back b { font-size: 21px; } #tilt.wait { background: #3a3e49; color: #c4c8d2; } #tilt.wait b { font-size: 19px; } #tilt:active { transform: translateY(3px); }
+#tilts.active .bar i { background: var(--pink); }
+.marker kbd { font-size: 20px; padding: 0 12px; } .touch .how .desk { display: none !important; } .how dt { align-items: center; }
+@media (max-height: 480px) { #tilt { height: 62px; } #pedals { bottom: calc(var(--bot) + 126px); } }

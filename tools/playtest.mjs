@@ -34,7 +34,7 @@ for (let n = 0; n < runs; n++) {
       const a = ang(g, route(g, bank ? g.drop.p : g.vault.p));
       inp.steer = Math.max(-1, Math.min(1, a * 2)); inp.gas = Math.abs(a) > 0.8 && p.v.length() > 16 ? -1 : 1;
       const h = g.hint();
-      if (!bank && h && h !== 'turn' && g.energy > 45 && p.ground) g.tilt(h);
+      if (!bank && h && g.energy > 45 && p.ground) g.tilt(h);
       if (p.v.length() < 2 && p.ground) stuck++; else stuck = 0;
       if (stuck > 40) { inp.gas = -1; inp.steer *= -1; if (stuck > 100) stuck = 0; }
     }

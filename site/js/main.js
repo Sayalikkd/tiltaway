@@ -14,7 +14,7 @@ try { const s = JSON.parse(localStorage.getItem('tiltaway')); if (s && s.up) sav
 const store = () => { try { localStorage.setItem('tiltaway', JSON.stringify(save)); } catch { /* private mode */ } };
 
 const game = new Game(save.up);
-const firstLook = () => (touch ? 'medium' : 'high');
+const firstLook = () => save.autoGfx || (touch ? 'medium' : 'high');
 const view = new View($('view'), save.gfx === 'auto' ? firstLook() : save.gfx);
 const input = { steer: 0, gas: 0, drift: false };
 let mode = 'menu', slow = 1, slowT = 0, freeze = 0, teach = 0, spare = 0;
@@ -22,7 +22,7 @@ let mode = 'menu', slow = 1, slowT = 0, freeze = 0, teach = 0, spare = 0;
 // ---------- input ----------
 const keys = new Set();
 const isKey = (...k) => k.some((x) => keys.has(x));
-const TILT = { KeyQ: 'l', KeyE: 'r', KeyF: 'f', KeyR: 'f' };
+const TILT = { KeyQ: 'l', KeyE: 'r', KeyF: 'f', KeyR: 'f', Space: 'auto' };
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON' && mode !== 'play';
@@ -60,29 +60,34 @@ zone.addEventListener('pointerdown', (e) => {
 });
 zone.addEventListener('pointermove', moveStick);
 for (const t of ['pointerup', 'pointercancel']) zone.addEventListener(t, dropStick);
-let touchDrift = false;
+let touchDrift = false, touchBrake = false;
+const bb = $('brake');
+bb.addEventListener('pointerdown', (e) => { e.preventDefault(); bb.setPointerCapture(e.pointerId); touchBrake = auto = true; });
+for (const t of ['pointerup', 'pointercancel']) bb.addEventListener(t, () => { touchBrake = false; });
 const db = $('drift');
 db.addEventListener('pointerdown', (e) => { e.preventDefault(); db.setPointerCapture(e.pointerId); touchDrift = true; });
 for (const t of ['pointerup', 'pointercancel']) db.addEventListener(t, () => { touchDrift = false; });
-for (const b of document.querySelectorAll('[data-tilt]')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (mode === 'play') tilt(b.dataset.tilt); });
-$('m-vault').querySelector('kbd').addEventListener('pointerdown', (e) => { e.preventDefault(); const h = game.hint(); if (mode === 'play' && h && h !== 'turn') tilt(h); });
+$('tilt').addEventListener('pointerdown', (e) => { e.preventDefault(); auto = true; if (mode === 'play') tilt('auto'); });
+$('m-vault').querySelector('kbd').addEventListener('pointerdown', (e) => { e.preventDefault(); if (mode === 'play') tilt('auto'); });
 addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
 
 let padWas = [];
 function readInput(dt) {
   let s = (isKey('KeyD', 'ArrowRight') ? 1 : 0) - (isKey('KeyA', 'ArrowLeft') ? 1 : 0);
   let g = (isKey('KeyW', 'ArrowUp') ? 1 : 0) - (isKey('KeyS', 'ArrowDown') ? 1 : 0);
-  let d = isKey('Space', 'ShiftLeft', 'ShiftRight') || touchDrift;
+  let d = isKey('ShiftLeft', 'ShiftRight') || touchDrift;
   if (g || s) { auto = touch; lastKeys = true; }
   if (auto && !g) { g = 1; if (stick) { s = stick.dx; if (game.tilted && !game.player.ground) g = -stick.dy; else if (stick.dy > 0.75 && Math.abs(stick.dx) < 0.65) g = -1; } }
+  if (touchBrake) g = -1;
+  s = Math.sign(s) * Math.abs(s) ** 1.35;             // small nudges steer gently
   const pad = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean);
   if (pad) {
     const b = pad.buttons.map((x) => x.pressed);
     if (Math.abs(pad.axes[0]) > 0.15) s = pad.axes[0];
     const trig = (pad.buttons[7]?.value || 0) - (pad.buttons[6]?.value || 0); if (Math.abs(trig) > 0.05) g = trig;
-    if (b[0]) d = true;
+    if (b[1]) d = true;
     const hit = (i) => b[i] && !padWas[i];
-    if (mode === 'play') { if (hit(4)) tilt('l'); if (hit(5)) tilt('r'); if (hit(3)) tilt('f'); if (hit(9)) setPause(true); }
+    if (mode === 'play') { if (hit(0)) tilt('auto'); if (hit(4)) tilt('l'); if (hit(5)) tilt('r'); if (hit(3)) tilt('f'); if (hit(9)) setPause(true); }
     else if (hit(0) || hit(9)) { if (mode === 'pause') setPause(false); else if (performance.now() > spare) play(); }
     padWas = b;
   }
@@ -143,11 +148,11 @@ function attract() {
 function menu() { mode = 'menu'; attract(); drawGarage(); show('menu'); $('best').textContent = save.best ? `Best getaway ${money(save.best)}` : ''; }
 function play() {
   snd.start(); snd.mute(save.mute);
-  game.reset(save.up); game.guided = !save.cashed; dropStick(); touchDrift = false; view.snapCamera(game); $('feed').textContent = ''; toastT = 0; $('toast').classList.remove('pop');
+  game.reset(save.up); game.guided = !save.cashed; dropStick(); touchDrift = touchBrake = false; view.snapCamera(game); $('feed').textContent = ''; toastT = 0; $('toast').classList.remove('pop');
   slow = 1; slowT = 0; freeze = 0; teach = save.learnt ? 0 : 1; input.steer = 0; acc = 0;
   mode = 'play'; show(''); if (document.activeElement) document.activeElement.blur();
 }
-function setPause(v) { mode = v ? 'pause' : 'play'; show(v ? 'paused' : ''); snd.pause(v); if (v) { keys.clear(); dropStick(); touchDrift = false; $('resume').focus(); } }
+function setPause(v) { mode = v ? 'pause' : 'play'; show(v ? 'paused' : ''); snd.pause(v); if (v) { keys.clear(); dropStick(); touchDrift = touchBrake = false; $('resume').focus(); } }
 function finish(why) {
   snd.play(why === 'wrecked' ? 'boom' : 'over', 1); if (why === 'wrecked') view.explode(game.player.p, 2.2);
   view.shake = 1.4; slow = 0.25; slowT = 1;
@@ -182,7 +187,7 @@ function drawGarage() {
 function toggleMute() { save.mute = !save.mute; store(); snd.mute(save.mute); for (const b of document.querySelectorAll('.mute')) b.textContent = save.mute ? 'Sound off' : 'Sound on'; }
 for (const b of document.querySelectorAll('.mute')) { b.onclick = toggleMute; b.textContent = save.mute ? 'Sound off' : 'Sound on'; }
 const gfxLabel = () => { for (const b of document.querySelectorAll('.gfx')) b.textContent = 'Graphics: ' + save.gfx; };
-for (const b of document.querySelectorAll('.gfx')) b.onclick = () => { const o = ['auto', ...Object.keys(QUALITY)]; save.gfx = o[(o.indexOf(save.gfx) + 1) % o.length]; store(); view.setQuality(save.gfx === 'auto' ? firstLook() : save.gfx); gfxLabel(); };
+for (const b of document.querySelectorAll('.gfx')) b.onclick = () => { const o = ['auto', ...Object.keys(QUALITY)]; save.gfx = o[(o.indexOf(save.gfx) + 1) % o.length]; delete save.autoGfx; store(); view.setQuality(save.gfx === 'auto' ? firstLook() : save.gfx); gfxLabel(); };
 gfxLabel();
 for (const b of document.querySelectorAll('.go')) b.onclick = play;
 $('resume').onclick = () => setPause(false);
@@ -203,7 +208,7 @@ let shownBag = 0;
 const mark = (el, pos, label, extra = '', quiet = false) => {
   const s = view.project(pos), W = innerWidth, H = innerHeight, tall = W < 760 && H > W; el.hidden = quiet && !s.out; if (el.hidden) return;
   // keep labels clear of the panels, the map and the controls
-  const x = Math.max(tall ? 62 : $('map').offsetWidth + 90, Math.min(W - 62, s.x * W)), y = Math.max(tall ? 330 : extra ? 236 : 134, Math.min(H - (tall ? 270 : Math.min(250, H * .5)), s.y * H));
+  const x = Math.max(tall ? 62 : $('map').offsetWidth + 90, Math.min(W - 62, s.x * W)), y = Math.max(tall ? (extra ? 385 : 330) : extra ? 236 : 134, Math.min(H - (tall ? 270 : Math.min(250, H * .5)), s.y * H));
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   el.classList.toggle('out', s.out); el.style.setProperty('--a', s.a + 'rad');
   el.querySelector('span').textContent = label; const k = el.querySelector('kbd'); if (k) { k.hidden = !extra; k.textContent = extra; }
@@ -219,11 +224,13 @@ function hud(dt) {
   $('coil').style.transform = `scaleX(${g.energy / 100})`; $('coil').classList.toggle('low', g.energy < 20);
   $('speed').textContent = Math.round(p.v.length() * 3.6);
   const hint = g.hint(), low = g.energy < 20;
-  for (const b of document.querySelectorAll('[data-tilt]')) { b.classList.toggle('hot', b.dataset.tilt === hint && !low); b.classList.toggle('on', g.tiltKey === b.dataset.tilt); }
+  const tb = $('tilt'); tb.classList.toggle('hot', !!hint && !low); tb.classList.toggle('back', g.tilted); tb.classList.toggle('wait', !g.tilted && (low || !!g.home));
+  $('tilt-big').textContent = g.tilted ? 'BACK TO ROAD' : g.home ? 'LANDING' : low ? 'CHARGING' : g.want > 0 ? 'READY' : 'TILT';
+  $('tilt-label').textContent = g.tilted ? `Back on the road in ${Math.max(1, Math.ceil(g.energy / (20 * (1 - 0.11 * g.up.coil))))}` : 'Tilt power';
   $('tilts').classList.toggle('active', g.tilted);
 $('tilts').style.setProperty('--down', '#d4ff3a');
 
-  const name = { l: lastKeys ? 'Q' : '◄', r: lastKeys ? 'E' : '►', f: lastKeys ? 'F' : '▲' }[hint] || '';
+  const name = hint ? (lastKeys ? 'SPACE' : 'TILT') : '';
   const home = g.target === 'hideout';
   if (g.vault && !g.locked) mark($('m-vault'), g.vault.p, `Vault ${Math.round(p.p.distanceTo(g.vault.p))} m`, low ? '' : name); else $('m-vault').hidden = true;
   const far = g.drop ? Math.round(p.p.distanceTo(g.drop.p)) : 0;
@@ -237,11 +244,10 @@ $('tilts').style.setProperty('--down', '#d4ff3a');
   // one line of advice at a time
   let tip = '';
   if (g.bust > 0.3) tip = 'Move! They are cuffing you';
-  else if (hint === 'turn' && !low && !home) tip = 'Turn around to tilt onto that wall';
   else if (!save.cashed) {
-    if (home) tip = g.tilted ? 'Press any tilt to come back down to the road' : far > 60 && g.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceTo(p.p) < 40) ? 'Cops close? Tilt, and they fall off the road' : '';
+    if (home) tip = g.tilted ? 'Got it! Taking you back to the road' : far > 60 && g.cars.some((c) => c.type !== 'traffic' && c.state === 'drive' && c.p.distanceTo(p.p) < 40) ? `Cops close? Press ${lastKeys ? 'Space' : 'TILT'} and they fall off the road` : '';
     else if (g.tilted) tip = p.ground ? 'The wall is the road now. Drive to the vault' : 'Falling. Steer to choose where you land';
-    else if (name) tip = `Press the glowing ${name} to make that wall the ground`;
+    else if (name) tip = `Press ${lastKeys ? 'SPACE' : 'the glowing TILT button'} to drive up that wall`;
     else if (g.runT < 6) tip = lastKeys ? 'Drag the joystick, or use WASD' : 'Drag the joystick to steer';
   }
   $('tip').textContent = tip; $('tip').hidden = !tip; $('tip').classList.toggle('warn', g.bust > 0.3);
@@ -273,11 +279,11 @@ export function frame(dt) {
   if (mode === 'pause') k = 0;
   else if (freeze > 0) { freeze -= dt; k = 0.02; }
   else if (slowT > 0) { slowT -= dt; k = slow; }
-  else if (teach && mode === 'play' && game.hint() && game.hint() !== 'turn' && game.stats.vaults === 0) k = 0.22;   // first time: hold the moment open
+  else if (teach && mode === 'play' && game.hint() && game.stats.vaults === 0) k = 0.22;   // first time: hold the moment open
   if (game.attract && (attractT -= dt) < 0) {
     if (game.tilted) { game.untilt(); attractT = 4.5; } else { game.energy = 100; game.tilt(['l', 'r', 'f'][Math.floor(Math.random() * 3)]); attractT = 3; }
   }
-  acc = Math.min(acc + dt * k, 0.1);
+  acc = Math.min(acc + dt * k, 0.14);
   while (acc >= 1 / 60) { game.step(1 / 60, input); acc -= 1 / 60; }
   // draw between steps, so slow motion and fast screens stay smooth
   const p = game.player, hold = p.p.clone(); if (!game.attract) p.p.addScaledVector(p.v, acc);
@@ -288,15 +294,17 @@ export function frame(dt) {
   snd.update({ live: mode === 'play' && !game.over, speed: p.v.length(), gas: input.gas, air: !p.ground, tilted: game.tilted, heat: game.stars, cop });
 }
 // On Auto, a device that struggles gets a lighter picture, then fewer pixels.
+let settle = performance.now() + 1500;
 function ease_() {
-  if (save.gfx === 'auto' && view.quality !== 'low') view.setQuality(view.quality === 'high' ? 'medium' : 'low');
+  if (save.gfx === 'auto' && view.quality !== 'low') { view.setQuality(view.quality === 'high' ? 'medium' : 'low'); save.autoGfx = view.quality; store(); }
   else if (view.ratio > 0.6) { view.ratio = Math.max(0.6, view.ratio * 0.84); view.resize(); }
 }
 function loop(now) {
   const raw = (now - last) / 1000; last = now;
-  if (!window.__hold) frame(Math.min(raw, 0.05));
-  // too slow for this screen? draw fewer pixels
-  if (mode === 'play' && raw > 0.024 && raw < 0.2) { if (++slowFrames > 55) { slowFrames = 0; ease_(); } } else slowFrames = Math.max(0, slowFrames - 0.5);
+  // too slow for this screen? change the quality before drawing, so nothing flashes
+  if (window.__hold || document.hidden || mode === 'pause' || now < settle) slowFrames = 0;
+  else if (raw > 0.024) { if ((slowFrames += Math.min(raw, 0.3)) > 1.1) { slowFrames = 0; settle = now + 900; ease_(); } } else slowFrames = Math.max(0, slowFrames - raw * 0.5);
+  if (!window.__hold) frame(Math.min(raw, 0.12));          // keep real speed even at 10 frames a second
   requestAnimationFrame(loop);
 }
 addEventListener('resize', () => view.resize());
